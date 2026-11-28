@@ -88,7 +88,11 @@ export function App() {
           <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
           <path d="M12 8.5 15.25 10.25v3.5L12 15.5 8.75 13.75v-3.5Z" fill="currentColor" />
         </svg>
-        <span className="flex-1 text-sm font-semibold tracking-tight">Colmena</span>
+        <h1 className="flex-1 text-sm font-semibold tracking-tight">Colmena</h1>
+        {/* El contador aparece y desaparece; esta región fija es la que anuncian los lectores de pantalla. */}
+        <span className="sr-only" aria-live="polite">
+          {waitingN === 0 ? '' : waitingN === 1 ? 'Una sesión te espera' : `${waitingN} sesiones te esperan`}
+        </span>
         {waitingN > 0 && (
           <button
             className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-honey hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-ring"
@@ -113,7 +117,8 @@ export function App() {
       {dialogOpen && (
         <NewSessionDialog recents={recents} send={send} error={lastError} sessionCount={sessions.length} onClose={closeDialog} />
       )}
-      {(!connected || lastError) && (
+      {/* con el diálogo abierto el error ya se muestra (y se anuncia) dentro de él */}
+      {(!connected || (lastError && !dialogOpen)) && (
         <div role="alert" className="flex items-center gap-2 border-b border-red-900/60 bg-red-950/70 px-3 py-1 text-sm text-red-200">
           <span className="flex-1">{!connected ? 'Sin conexión con el servidor, reintentando…' : lastError}</span>
           {connected && (
