@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react';
 import { firstWaiting, notifyWaiting, titleFor, waitingCount } from './notify.ts';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
+import FluidOrb from '@/components/ui/fluid-orb';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Panel } from './Panel.tsx';
 import { moved, shortcutFor } from './shortcuts.ts';
@@ -122,6 +123,7 @@ export function App() {
       )}
       {rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+          <FluidOrb size={180} color="#F5A524" className="mb-2" aria-hidden />
           <p className="text-lg font-semibold">Abre tu primera sesión</p>
           <p className="max-w-sm text-sm text-muted-foreground">Claude Code o una terminal, cada una en su panel. Colmena te avisa cuando alguna te espera.</p>
           <Button onClick={openDialog}><Plus /> Nueva sesión</Button>
