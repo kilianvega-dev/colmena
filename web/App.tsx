@@ -1,7 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Group, Panel as ResizablePanel, Separator } from 'react-resizable-panels';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
-import { notifyWaiting, titleFor, waitingCount } from './notify.ts';
+import { Plus, X } from 'lucide-react';
+import { firstWaiting, notifyWaiting, titleFor, waitingCount } from './notify.ts';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import FluidOrb from '@/components/ui/fluid-orb';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Panel } from './Panel.tsx';
 import { moved, shortcutFor } from './shortcuts.ts';
 import { useColmena } from './useColmena.ts';
@@ -71,32 +76,64 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [dismissError, move]);
   const rows = rowsOf(ids.map((id) => byId.get(id)!));
-  const sep = 'bg-neutral-800 hover:bg-neutral-600';
+  const sep = 'bg-border hover:bg-input';
+  const waitingN = waitingCount(sessions);
+  const openDialog = () => { dismissError(); setDialogOpen(true); };
 
   return (
+    <TooltipProvider delayDuration={300}>
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 bg-neutral-900 px-3 py-1">
-        <span className="flex-1 text-sm font-medium">Colmena</span>
-        <button
-          className="rounded bg-emerald-700 px-3 py-0.5 text-sm hover:bg-emerald-600"
-          title="Alt+N"
-          aria-keyshortcuts="Alt+N"
-          onClick={() => { dismissError(); setDialogOpen(true); }}
-        >
-          Nueva sesión
-        </button>
-      </div>
+      <header className="flex items-center gap-3 border-b bg-card px-3 py-1.5">
+        <svg viewBox="0 0 24 24" className="size-5 text-honey" aria-hidden>
+          <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M12 8.5 15.25 10.25v3.5L12 15.5 8.75 13.75v-3.5Z" fill="currentColor" />
+        </svg>
+        <h1 className="flex-1 text-sm font-semibold tracking-tight">Colmena</h1>
+        {/* El contador aparece y desaparece; esta región fija es la que anuncian los lectores de pantalla. */}
+        <span className="sr-only" aria-live="polite">
+          {waitingN === 0 ? '' : waitingN === 1 ? 'Una sesión te espera' : `${waitingN} sesiones te esperan`}
+        </span>
+        {waitingN > 0 && (
+          <button
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-honey hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => {
+              const id = firstWaiting(sessions, ids);
+              if (id) document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .xterm-helper-textarea`)?.focus();
+            }}
+          >
+            <span className="size-1.5 rounded-full bg-honey" aria-hidden />
+            {waitingN === 1 ? '1 te espera' : `${waitingN} te esperan`}
+          </button>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="sm" aria-keyshortcuts="Alt+N" onClick={openDialog}>
+              <Plus /> Nueva sesión
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Alt+N</TooltipContent>
+        </Tooltip>
+      </header>
       {dialogOpen && (
         <NewSessionDialog recents={recents} send={send} error={lastError} sessionCount={sessions.length} onClose={closeDialog} />
       )}
-      {(!connected || lastError) && (
-        <div className="flex items-center bg-red-900 px-3 py-1 text-sm">
+      {/* con el diálogo abierto el error ya se muestra (y se anuncia) dentro de él */}
+      {(!connected || (lastError && !dialogOpen)) && (
+        <div role="alert" className="flex items-center gap-2 border-b border-red-900/60 bg-red-950/70 px-3 py-1 text-sm text-red-200">
           <span className="flex-1">{!connected ? 'Sin conexión con el servidor, reintentando…' : lastError}</span>
-          {connected && <button aria-label="Cerrar aviso" className="px-2" onClick={dismissError}>×</button>}
+          {connected && (
+            <Button variant="ghost" size="icon-xs" aria-label="Cerrar aviso" onClick={dismissError}><X /></Button>
+          )}
         </div>
       )}
       {rows.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-neutral-400">No hay sesiones abiertas</div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+          <FluidOrb size={180} color="#F5A524" className="mb-2" aria-hidden />
+          <p className="text-lg font-semibold">Abre tu primera sesión</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Claude Code o una terminal, cada una en su panel. Colmena te avisa cuando alguna te espera.</p>
+          <Button onClick={openDialog}><Plus /> Nueva sesión</Button>
+          <p className="text-xs text-muted-foreground">o pulsa <Kbd>Alt</Kbd> + <Kbd>N</Kbd></p>
+        </div>
       ) : (
         // key por forma de la cuadrícula: al cambiar filas/columnas se reinician los tamaños
         <Group key={rows.map((r) => r.length).join('-')} orientation="vertical" className="min-h-0 flex-1 p-1">
@@ -120,5 +157,6 @@ export function App() {
         </Group>
       )}
     </div>
+    </TooltipProvider>
   );
 }

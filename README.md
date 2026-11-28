@@ -4,7 +4,7 @@
 
 Un panel local para trabajar con varias sesiones de Claude Code a la vez. Cada sesión vive en su propio panel, con su carpeta, y Colmena te muestra cuál está **trabajando**, cuál **te está esperando** y cuál **terminó**. Si una se detiene a preguntarte algo, te avisa.
 
-![Colmena con dos sesiones de Claude y una terminal](docs/captura.jpg)
+![Colmena con una sesión de Claude esperando, una terminal con las pruebas y otra con el historial de git](docs/captura.jpg)
 
 ## Por qué existe
 
@@ -64,6 +64,11 @@ npm test        # pruebas con Vitest
 En `npm run dev`, cada reinicio de `node --watch` corta el servidor sin pasar por el apagado limpio, y las terminales abiertas pueden quedar vivas. Para uso diario usa `npm start`.
 
 El diseño y el plan de la v1 están en [`docs/superpowers/`](docs/superpowers/).
+
+## Créditos
+
+- Componentes de interfaz de [shadcn/ui](https://ui.shadcn.com) (MIT).
+- La esfera animada del estado vacío es la Fluid Orb de [Rare UI](https://rareui.com).
 
 ## Licencia
 
