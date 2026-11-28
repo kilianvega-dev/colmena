@@ -5,8 +5,16 @@
     "rootDir": "server",
     "outDir": "lib",
     "rewriteRelativeImportExtensions": true,
-    "lib": ["ES2023"],
-    "types": ["node"]
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "node"
+    ],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
   },
-  "include": ["server/*.ts"]
+  "include": [
+    "server/*.ts"
+  ]
 }

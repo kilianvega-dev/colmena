@@ -30,7 +30,11 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const term = new Terminal({ fontSize: 13, theme: { background: '#0a0a0a' } });
+    const term = new Terminal({
+      fontSize: 13,
+      fontFamily: '"Cascadia Mono", Consolas, monospace',
+      theme: { background: '#100e0d', foreground: '#e7e5e4', cursor: '#f5a524', cursorAccent: '#100e0d', selectionBackground: '#44403c' },
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
