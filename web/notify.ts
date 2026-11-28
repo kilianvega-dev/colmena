@@ -21,3 +21,9 @@ export function notifyWaiting(s: SessionInfo): void {
     new Notification('Colmena', { body: `${name} está esperando` });
   }
 }
+
+// El primer panel que espera, en el orden de la cuadrícula: a ese salta el contador "N te esperan".
+export function firstWaiting(sessions: SessionInfo[], ids: string[]): string | null {
+  const waiting = new Set(sessions.filter((s) => s.status === 'esperando').map((s) => s.id));
+  return ids.find((id) => waiting.has(id)) ?? null;
+}

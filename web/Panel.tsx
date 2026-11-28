@@ -1,17 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { Play, RotateCcw, Sparkles, Square, SquareTerminal, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { ClientMessage, SessionInfo } from '../server/protocol.ts';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-const STATUS_COLOR: Record<string, string> = {
-  abierta: 'bg-emerald-600',
-  cerrada: 'bg-red-700',
-  iniciando: 'bg-sky-600',
-  trabajando: 'bg-amber-600',
-  esperando: 'bg-emerald-600',
-  terminado: 'bg-neutral-600',
-  cerrado: 'bg-red-700',
+// Color del punto de cada estado; "esperando" es el único con fondo miel.
+const DOT: Record<string, string> = {
+  abierta: 'bg-emerald-400',
+  terminado: 'bg-emerald-400',
+  iniciando: 'bg-sky-400',
+  trabajando: 'bg-amber-400 latido',
+  esperando: 'bg-primary-foreground',
+  cerrado: 'bg-stone-500',
+  cerrada: 'bg-stone-500',
 };
+
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onClick} className="text-muted-foreground hover:text-foreground">
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 interface Props {
   session: SessionInfo;
@@ -65,12 +84,12 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
     if (v !== name) send({ type: 'rename', id, name: v === folder ? '' : v });
   };
   const label = kind === 'terminal' ? (status === 'cerrado' ? 'cerrada' : 'abierta') : status;
-  const btn = 'rounded bg-neutral-800 px-2 py-0.5 text-xs hover:bg-neutral-700';
+  const waiting = status === 'esperando';
 
   return (
     <div
       data-panel-id={id}
-      className={`flex h-full flex-col overflow-hidden rounded border ${dropTarget ? 'border-sky-400' : status === 'esperando' ? 'waiting border-emerald-500' : 'border-neutral-800'}`}
+      className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : 'border-border'}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
@@ -91,24 +110,25 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
       <div
         draggable={!editing}
         title="Arrastra para mover el panel (o Alt+Shift+←/→)"
-        className={`flex items-center gap-2 bg-neutral-900 px-2 py-1 text-sm ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
         onDragStart={(e) => {
           e.dataTransfer.setData(DRAG_TYPE, id);
           e.dataTransfer.effectAllowed = 'move';
         }}
       >
         {position <= 9 && (
-          <kbd className="rounded border border-neutral-700 px-1 font-mono text-xs text-neutral-400" title={`Alt+${position} enfoca este panel`}>
-            {position}
-          </kbd>
+          <Kbd title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
         )}
+        {kind === 'claude'
+          ? <Sparkles className="size-4 shrink-0 text-honey" aria-hidden />
+          : <SquareTerminal className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
         {editing ? (
           <input
             autoFocus
             defaultValue={name}
             maxLength={60}
             aria-label="Nombre del panel"
-            className="w-48 rounded border border-neutral-600 bg-neutral-950 px-1 font-medium"
+            className="w-48 rounded border border-input bg-background px-1 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onFocus={(e) => e.currentTarget.select()}
             onBlur={(e) => commit(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -118,7 +138,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
           />
         ) : (
           <button
-            className="truncate font-medium hover:underline"
+            className="truncate rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             title={`${cwd}\nDoble clic o F2 para renombrar`}
             aria-label={`${name}, renombrar panel`}
             onDoubleClick={() => setEditing(true)}
@@ -127,24 +147,24 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
             {name}
           </button>
         )}
-        <span className="text-neutral-400">{kind === 'claude' ? 'Claude' : 'Terminal'}</span>
-        <span className={`rounded px-2 py-0.5 text-xs text-white ${STATUS_COLOR[label]}`}>{label}</span>
+        <span className="sr-only">{kind === 'claude' ? 'Claude' : 'Terminal'}</span>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
+        >
+          <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
+          {label}
+        </span>
         <span className="flex-1" />
         {status === 'cerrado' && kind === 'claude' && (
-          <button className={btn} onClick={() => send({ type: 'resume', id })}>Reanudar</button>
+          <IconAction label="Reanudar" onClick={() => send({ type: 'resume', id })}><Play /></IconAction>
         )}
         {status === 'cerrado' && kind === 'terminal' && (
-          <button
-            className={btn}
-            onClick={() => reopen(id, cwd)}
-          >
-            Abrir de nuevo
-          </button>
+          <IconAction label="Abrir de nuevo" onClick={() => reopen(id, cwd)}><RotateCcw /></IconAction>
         )}
-        <button className={btn} onClick={() => send({ type: 'close', id })}>Cerrar</button>
-        <button className={btn} onClick={() => send({ type: 'remove', id })}>Quitar</button>
+        <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
+        <IconAction label="Quitar" onClick={() => send({ type: 'remove', id })}><X /></IconAction>
       </div>
-      <div className="relative min-h-0 min-w-0 flex-1 bg-neutral-950">
+      <div className="relative min-h-0 min-w-0 flex-1 bg-panel">
         <div ref={box} className="absolute inset-0" />
       </div>
     </div>
