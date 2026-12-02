@@ -95,7 +95,8 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
   return (
     <div
       data-panel-id={id}
-      className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : 'border-border'}`}
+      // en el lienzo el panel flota sobre el fondo de cera: borde más claro y sombra
+      className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${canvas ? 'shadow-[0_14px_40px_-10px_rgb(0_0_0/0.7)]' : ''} ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : canvas ? 'border-input' : 'border-border'}`}
       onDragOver={(e) => {
         if (canvas || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
