@@ -23,7 +23,7 @@ function IconAction({ label, onClick, children }: { label: string; onClick: () =
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onClick} className="text-muted-foreground hover:text-foreground">
+        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onClick} className="nodrag text-muted-foreground hover:text-foreground">
           {children}
         </Button>
       </TooltipTrigger>
@@ -39,11 +39,17 @@ interface Props {
   send: (m: ClientMessage) => void;
   reopen: (id: string, cwd: string) => void;
   subscribe: (id: string, cb: (data: string, replay: boolean) => void) => () => void;
+  // Solo en el lienzo: con zoom distinto de 100% la terminal no recibe teclas; un clic la acerca.
+  mode?: 'grid' | 'canvas';
+  interactive?: boolean;
+  onReveal?: () => void;
+  onZoomWheel?: (e: React.WheelEvent) => void;
 }
 
 const DRAG_TYPE = 'application/x-colmena-panel';
 
-export function Panel({ session, position, onMove, send, reopen, subscribe }: Props) {
+export function Panel({ session, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {
+  const canvas = mode === 'canvas';
   const [dropTarget, setDropTarget] = useState(false);
   const { id, kind, cwd, status } = session;
   const box = useRef<HTMLDivElement>(null);
@@ -91,7 +97,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
       data-panel-id={id}
       className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : 'border-border'}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (canvas || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
         setDropTarget(true);
@@ -102,22 +108,24 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
       onDrop={(e) => {
         setDropTarget(false);
         const dragged = e.dataTransfer.getData(DRAG_TYPE);
-        if (!dragged || dragged === id) return;
+        if (canvas || !dragged || dragged === id) return;
         e.preventDefault();
         onMove(dragged, position - 1);
       }}
     >
       <div
-        draggable={!editing}
-        title="Arrastra para mover el panel (o Alt+Shift+←/→)"
-        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        // en el lienzo arrastra React Flow (dragHandle .colmena-drag), no el arrastre HTML5 de la cuadrícula
+        draggable={!editing && !canvas}
+        title={canvas ? 'Arrastra para mover el panel' : 'Arrastra para mover el panel (o Alt+Shift+←/→)'}
+        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm ${canvas ? 'colmena-drag' : ''} ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
         onDragStart={(e) => {
+          if (canvas) return;
           e.dataTransfer.setData(DRAG_TYPE, id);
           e.dataTransfer.effectAllowed = 'move';
         }}
       >
         {position <= 9 && (
-          <Kbd title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
+          <Kbd className="nodrag" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
         )}
         {kind === 'claude'
           ? <Sparkles className="size-4 shrink-0 text-honey" aria-hidden />
@@ -128,7 +136,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
             defaultValue={name}
             maxLength={60}
             aria-label="Nombre del panel"
-            className="w-48 rounded border border-input bg-background px-1 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="nodrag w-48 rounded border border-input bg-background px-1 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onFocus={(e) => e.currentTarget.select()}
             onBlur={(e) => commit(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -138,7 +146,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
           />
         ) : (
           <button
-            className="truncate rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="nodrag truncate rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             title={`${cwd}\nDoble clic o F2 para renombrar`}
             aria-label={`${name}, renombrar panel`}
             onDoubleClick={() => setEditing(true)}
@@ -164,8 +172,19 @@ export function Panel({ session, position, onMove, send, reopen, subscribe }: Pr
         <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
         <IconAction label="Quitar" onClick={() => send({ type: 'remove', id })}><X /></IconAction>
       </div>
-      <div className="relative min-h-0 min-w-0 flex-1 bg-panel">
+      <div
+        className={`relative min-h-0 min-w-0 flex-1 bg-panel ${canvas ? 'nodrag nowheel' : ''}`}
+        // Ctrl + rueda (y pellizcar) hace zoom del lienzo aunque el puntero esté sobre la terminal
+        onWheelCapture={canvas ? (e) => { if (e.ctrlKey) { e.stopPropagation(); onZoomWheel?.(e); } } : undefined}
+      >
         <div ref={box} className="absolute inset-0" />
+        {canvas && !interactive && (
+          <button
+            className="absolute inset-0 z-10 cursor-zoom-in bg-transparent"
+            aria-label={`Acercar a ${name}`}
+            onClick={onReveal}
+          />
+        )}
       </div>
     </div>
   );

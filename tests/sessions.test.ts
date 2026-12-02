@@ -284,3 +284,11 @@ test('restore conserva el nombre guardado', () => {
   m.restore([{ id: 'x', kind: 'claude', cwd: tmp, name: 'backend' }]);
   expect(m.list()[0].name).toBe('backend');
 });
+
+test('create con layout nace ya ubicado (Abrir de nuevo hereda el lugar)', () => {
+  const { m, tmp } = setup();
+  const seen: any[] = [];
+  m.on('session', (s) => seen.push(s));
+  m.create('terminal', tmp, { x: 1, y: 2, w: 640, h: 400 });
+  expect(seen[0].layout).toEqual({ x: 1, y: 2, w: 640, h: 400 });
+});

@@ -79,7 +79,8 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
       switch (msg.type) {
         case 'create': {
           if ((msg.kind !== 'claude' && msg.kind !== 'terminal') || typeof msg.cwd !== 'string') throw new Error('Solicitud no válida');
-          manager.create(msg.kind, msg.cwd);
+          if (msg.layout !== undefined && !isLayout(msg.layout)) throw new Error('Solicitud no válida');
+          manager.create(msg.kind, msg.cwd, msg.layout);
           recents = addRecent(recents, msg.cwd);
           broadcast(snapshot());
           schedule();

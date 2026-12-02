@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Group, Panel as ResizablePanel, Separator } from 'react-resizable-panels';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
-import { Plus, X } from 'lucide-react';
+import { LayoutGrid, Plus, Waypoints, X } from 'lucide-react';
 import { firstWaiting, notifyWaiting, titleFor, waitingCount } from './notify.ts';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import FluidOrb from '@/components/ui/fluid-orb';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Panel } from './Panel.tsx';
+import { Canvas } from './Canvas.tsx';
+import type { CanvasApi } from './Canvas.tsx';
 import { moved, shortcutFor } from './shortcuts.ts';
 import { useColmena } from './useColmena.ts';
 
@@ -24,6 +26,21 @@ export function App() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
+  const [view, setView] = useState<'grid' | 'canvas'>(() => {
+    try { return localStorage.getItem('colmena.vista') === 'canvas' ? 'canvas' : 'grid'; } catch { return 'grid'; }
+  });
+  const chooseView = (v: 'grid' | 'canvas') => {
+    setView(v);
+    try { localStorage.setItem('colmena.vista', v); } catch { /* sin almacenamiento */ }
+  };
+  const canvasApi = useRef<CanvasApi | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // En el lienzo el panel puede estar fuera de pantalla: primero se lleva la vista hasta él.
+  const revealPanel = useCallback((id: string) => {
+    if (viewRef.current === 'canvas' && canvasApi.current) canvasApi.current.reveal(id);
+    else document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .xterm-helper-textarea`)?.focus();
+  }, []);
   const prev = useRef<Map<string, string> | null>(null);
 
   useEffect(() => { document.title = titleFor(waitingCount(sessions)); }, [sessions]);
@@ -59,7 +76,7 @@ export function App() {
       if (!sc) return;
       if (sc.type === 'focus' && sc.index >= idsRef.current.length) return;
       const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-panel-id]')?.dataset.panelId;
-      if (sc.type === 'move' && !focused) return;
+      if (sc.type === 'move' && (!focused || viewRef.current === 'canvas')) return; // reordenar es de la cuadrícula
       e.preventDefault();
       e.stopPropagation();
       if (sc.type === 'new') {
@@ -69,12 +86,12 @@ export function App() {
         refocus.current = focused!;
         move(focused!, idsRef.current.indexOf(focused!) + sc.delta);
       } else {
-        document.querySelector<HTMLElement>(`[data-panel-id="${idsRef.current[sc.index]}"] .xterm-helper-textarea`)?.focus();
+        revealPanel(idsRef.current[sc.index]);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [dismissError, move]);
+  }, [dismissError, move, revealPanel]);
   const rows = rowsOf(ids.map((id) => byId.get(id)!));
   const sep = 'bg-border hover:bg-input';
   const waitingN = waitingCount(sessions);
@@ -89,6 +106,19 @@ export function App() {
           <path d="M12 8.5 15.25 10.25v3.5L12 15.5 8.75 13.75v-3.5Z" fill="currentColor" />
         </svg>
         <h1 className="flex-1 text-sm font-semibold tracking-tight">Colmena</h1>
+        <div role="group" aria-label="Vista" className="flex rounded-md border p-0.5">
+          {(['grid', 'canvas'] as const).map((v) => (
+            <button
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => chooseView(v)}
+              className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring ${view === v ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              {v === 'grid' ? <LayoutGrid className="size-3.5" aria-hidden /> : <Waypoints className="size-3.5" aria-hidden />}
+              {v === 'grid' ? 'Cuadrícula' : 'Lienzo'}
+            </button>
+          ))}
+        </div>
         {/* El contador aparece y desaparece; esta región fija es la que anuncian los lectores de pantalla. */}
         <span className="sr-only" aria-live="polite">
           {waitingN === 0 ? '' : waitingN === 1 ? 'Una sesión te espera' : `${waitingN} sesiones te esperan`}
@@ -98,7 +128,7 @@ export function App() {
             className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-honey hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => {
               const id = firstWaiting(sessions, ids);
-              if (id) document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .xterm-helper-textarea`)?.focus();
+              if (id) revealPanel(id);
             }}
           >
             <span className="size-1.5 rounded-full bg-honey" aria-hidden />
@@ -134,6 +164,8 @@ export function App() {
           <Button onClick={openDialog}><Plus /> Nueva sesión</Button>
           <p className="text-xs text-muted-foreground">o pulsa <Kbd>Alt</Kbd> + <Kbd>N</Kbd></p>
         </div>
+      ) : view === 'canvas' ? (
+        <Canvas sessions={sessions} ids={ids} send={send} reopen={reopen} subscribe={subscribe} apiRef={canvasApi} />
       ) : (
         // key por forma de la cuadrícula: al cambiar filas/columnas se reinician los tamaños
         <Group key={rows.map((r) => r.length).join('-')} orientation="vertical" className="min-h-0 flex-1 p-1">

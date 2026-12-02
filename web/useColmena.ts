@@ -88,7 +88,7 @@ export function useColmena() {
   const reopen = useCallback((id: string, cwd: string) => {
     const old = sessionsRef.current.find((s) => s.id === id);
     replacing.current = { id, known: new Set(sessionsRef.current.map((s) => s.id)), name: old?.name };
-    send({ type: 'create', kind: 'terminal', cwd });
+    send({ type: 'create', kind: 'terminal', cwd, ...(old?.layout && { layout: old.layout }) });
   }, [send]);
 
   const subscribe = useCallback((id: string, cb: Listener) => {

@@ -4,7 +4,7 @@ export interface Layout { x: number; y: number; w: number; h: number } // posici
 export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; }
 
 export type ClientMessage =
-  | { type: 'create'; kind: SessionKind; cwd: string }
+  | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout } // layout: "Abrir de nuevo" hereda el lugar
   | { type: 'resume'; id: string }
   | { type: 'close'; id: string }      // mata el proceso, conserva el panel
   | { type: 'remove'; id: string }     // quita el panel (mata si vive)

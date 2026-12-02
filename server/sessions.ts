@@ -62,7 +62,7 @@ export class SessionManager extends EventEmitter {
     this.opts = opts;
   }
 
-  create(kind: SessionKind, cwd: string): SessionInfo {
+  create(kind: SessionKind, cwd: string, layout?: Layout): SessionInfo {
     let ok = false;
     try {
       ok = statSync(cwd).isDirectory();
@@ -70,7 +70,7 @@ export class SessionManager extends EventEmitter {
     if (!ok) throw new Error(`La carpeta no existe: ${cwd}`);
     const id = randomUUID();
     const entry: Entry = {
-      info: { id, kind, cwd, status: 'iniciando', exitCode: null },
+      info: { id, kind, cwd, status: 'iniciando', exitCode: null, ...(layout && { layout }) },
       pty: null,
       buffer: new RingBuffer(200_000),
     };
