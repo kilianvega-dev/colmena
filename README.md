@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/kilianvega-dev/colmena/actions/workflows/ci.yml/badge.svg)](https://github.com/kilianvega-dev/colmena/actions/workflows/ci.yml)
 
+**Español** · [English](README.en.md)
+
 Un panel local para trabajar con varias sesiones de Claude Code a la vez. Cada sesión vive en su propio panel, con su carpeta, y Colmena te muestra cuál está **trabajando**, cuál **te está esperando** y cuál **terminó**. Si una se detiene a preguntarte algo, te avisa.
 
 ![Colmena con una sesión de Claude esperando, una terminal con las pruebas y otra con el historial de git](docs/captura.jpg)
@@ -72,6 +74,7 @@ El diseño y el plan de la v1 están en [`docs/superpowers/`](docs/superpowers/)
 
 - Componentes de interfaz de [shadcn/ui](https://ui.shadcn.com) (MIT).
 - La esfera animada del estado vacío es la Fluid Orb de [Rare UI](https://rareui.com).
+- El lienzo funciona con [React Flow](https://reactflow.dev) (MIT).
 
 ## Licencia
 
