@@ -234,3 +234,25 @@ test('el origen de Vite solo se acepta en modo desarrollo', async () => {
   const c = await client(dev.port, 'http://localhost:5173');
   await c.waitFor((m) => m.type === 'snapshot');
 });
+
+test('layout se difunde, se guarda y respeta el mínimo de 360×220', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp }));
+  const s = await a.waitFor((m) => m.type === 'session');
+  a.ws.send(JSON.stringify({ type: 'layout', id: s.session.id, layout: { x: 5, y: 6, w: 100, h: 50 } }));
+  const got = await a.waitFor((m) => m.type === 'session' && m.session.layout);
+  expect(got.session.layout).toEqual({ x: 5, y: 6, w: 360, h: 220 });
+  await vi.waitFor(() => expect(readFileSync(join(tmp, 's.json'), 'utf8')).toContain('"layout"'), { timeout: 2000 });
+});
+
+test('layout con valores no numéricos se rechaza', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp }));
+  const s = await a.waitFor((m) => m.type === 'session');
+  a.ws.send(JSON.stringify({ type: 'layout', id: s.session.id, layout: { x: 'a', y: 0, w: 400, h: 300 } }));
+  await a.waitFor((m) => m.type === 'error');
+});

@@ -8,7 +8,7 @@ import type { SessionManager } from './sessions.ts';
 import type { ClientMessage, ServerMessage } from './protocol.ts';
 import { parseHookPayload } from './hooks.ts';
 import { isAllowedHost, isAllowedOrigin, sameToken } from './security.ts';
-import { addRecent, saveState } from './store.ts';
+import { addRecent, isLayout, saveState } from './store.ts';
 
 interface Opts {
   manager: SessionManager;
@@ -51,7 +51,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
   // Cada uno toma el estado al ejecutarse, así que el último escrito siempre es el más nuevo.
   let saving = Promise.resolve();
   const persist = () => (saving = saving.then(async () => {
-    const sessions = manager.list().map(({ id, kind, cwd, name }) => ({ id, kind, cwd, name, resumeId: manager.getResumeId(id) }));
+    const sessions = manager.list().map(({ id, kind, cwd, name, layout }) => ({ id, kind, cwd, name, layout, resumeId: manager.getResumeId(id) }));
     await saveState(stateFile, { sessions, order, recents }).catch((e) => console.error('No se pudo guardar el estado:', e));
   }));
   const schedule = () => {
@@ -90,6 +90,10 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
         case 'remove': manager.remove(msg.id); break;
         case 'input': manager.write(msg.id, msg.data); break;
         case 'resize': manager.resize(msg.id, msg.cols, msg.rows); break;
+        case 'layout':
+          if (!isLayout(msg.layout)) throw new Error('Solicitud no válida');
+          manager.setLayout(msg.id, msg.layout);
+          break;
         case 'rename':
           if (typeof msg.name !== 'string') throw new Error('Solicitud no válida');
           manager.rename(msg.id, msg.name);
