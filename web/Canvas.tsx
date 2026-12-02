@@ -97,8 +97,8 @@ function Honeycomb() {
           <path
             d="M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34"
             fill="none"
-            stroke="var(--secondary)"
-            strokeWidth={1 / s}
+            stroke="rgb(245 165 36 / 0.11)"
+            strokeWidth={1.2 / s}
           />
         </pattern>
       </defs>
@@ -216,7 +216,7 @@ function CanvasInner({ sessions, ids, send, reopen, subscribe, apiRef }: Props) 
         multiSelectionKeyCode={null}
         nodesConnectable={false}
         elementsSelectable={false}
-        className="dark bg-background"
+        className="dark"
       >
         <Honeycomb />
       </ReactFlow>

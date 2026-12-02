@@ -62,7 +62,14 @@ body { background: var(--background); color: var(--foreground); font-family: var
 * { border-color: var(--border); }
 
 /* Lienzo (React Flow) con los colores de Panal de noche */
-.react-flow { --xy-background-color: var(--background); --xy-attribution-background-color: transparent; }
+/* Fondo de cera: más claro y cálido que el negro de las terminales, con una luz miel suave arriba. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-attribution-background-color: transparent;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 30%, rgb(245 165 36 / 0.09), transparent 70%),
+    radial-gradient(ellipse at 50% 40%, #2a221c 0%, #1f1914 55%, #15110e 100%);
+}
 .react-flow__attribution a { color: var(--muted-foreground); }
 .react-flow__node { cursor: default; }
 
