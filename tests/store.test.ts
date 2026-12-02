@@ -48,3 +48,18 @@ describe('store', () => {
     expect(r).toHaveLength(10);
   });
 });
+
+describe('layout guardado', () => {
+  it('conserva un layout válido y descarta uno inválido sin perder la sesión', async () => {
+    const f = await tmp();
+    await saveState(f, { sessions: [], order: [], recents: [] });
+    const ok = { id: 'a', kind: 'claude', cwd: 'C:\a', layout: { x: 10, y: 20, w: 640, h: 400 } };
+    await writeFile(f, JSON.stringify({
+      sessions: [ok, { id: 'b', kind: 'terminal', cwd: 'C:\b', layout: { x: 'a', y: 0, w: 1, h: 1 } }],
+      order: [], recents: [],
+    }));
+    const s = await loadState(f);
+    expect(s.sessions[0]).toEqual(ok);
+    expect(s.sessions[1]).toEqual({ id: 'b', kind: 'terminal', cwd: 'C:\b' });
+  });
+});

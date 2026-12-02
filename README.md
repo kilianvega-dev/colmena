@@ -17,6 +17,9 @@ Con dos o tres sesiones de Claude abiertas en terminales distintas es fácil per
 - **Avisos** cuando una sesión pasa a `esperando`: sonido corto, notificación del navegador, panel resaltado y la cuenta en el título de la pestaña, por ejemplo `(2) Colmena`.
 - **Nada se pierde al recargar**: las terminales viven en el servidor, y al volver a abrir la pestaña ves lo último que mostró cada una.
 - **Reanudar** después de reiniciar: Colmena recuerda tus sesiones y las retoma con `claude --resume`.
+- **Lienzo infinito** (interruptor "Cuadrícula | Lienzo"): acomoda los paneles donde quieras, cámbiales el tamaño desde la esquina y aléjate para verlos todos. Las terminales se usan al 100%; alejado, un clic en un panel lo acerca y te deja escribiendo. Alt+1…9 y el contador "te espera" llevan la vista hasta el panel aunque esté fuera de pantalla.
+
+![El lienzo con cuatro terminales acomodadas libremente sobre un fondo de panal](docs/lienzo.jpg)
 
 ## Requisitos
 

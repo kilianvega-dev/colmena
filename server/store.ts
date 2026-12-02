@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { SessionInfo } from './protocol.ts';
+import type { Layout, SessionInfo } from './protocol.ts';
 
 export interface SavedState {
   sessions: (Omit<SessionInfo, 'status' | 'exitCode'> & { resumeId?: string })[];
@@ -16,6 +16,12 @@ const validSession = (s: any): s is SavedState['sessions'][number] =>
   !!s && isStr(s.id) && isStr(s.cwd) && (s.kind === 'claude' || s.kind === 'terminal')
   && (s.name === undefined || isStr(s.name)) && (s.resumeId === undefined || isStr(s.resumeId));
 
+export const isLayout = (l: any): l is Layout =>
+  !!l && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number' && Number.isFinite(l[k]));
+
+// Un layout roto se descarta solo a él: la sesión se conserva y vuelve a ubicarse en el lienzo.
+const withValidLayout = ({ layout, ...s }: SavedState['sessions'][number]) => (isLayout(layout) ? { ...s, layout } : s);
+
 export async function loadState(file: string): Promise<SavedState> {
   let raw: string;
   try {
@@ -26,7 +32,7 @@ export async function loadState(file: string): Promise<SavedState> {
   try {
     const s = JSON.parse(raw);
     if (Array.isArray(s?.sessions) && Array.isArray(s.order) && Array.isArray(s.recents)) {
-      return { sessions: s.sessions.filter(validSession), order: s.order.filter(isStr), recents: s.recents.filter(isStr) };
+      return { sessions: s.sessions.filter(validSession).map(withValidLayout), order: s.order.filter(isStr), recents: s.recents.filter(isStr) };
     }
   } catch {}
   await copyFile(file, file + '.bak');

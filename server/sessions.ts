@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import type { SessionInfo, SessionKind } from './protocol.ts';
+import type { Layout, SessionInfo, SessionKind } from './protocol.ts';
 import type { SavedState } from './store.ts';
 import { nextStatus } from './state.ts';
 import { RingBuffer } from './ring-buffer.ts';
@@ -62,7 +62,7 @@ export class SessionManager extends EventEmitter {
     this.opts = opts;
   }
 
-  create(kind: SessionKind, cwd: string): SessionInfo {
+  create(kind: SessionKind, cwd: string, layout?: Layout): SessionInfo {
     let ok = false;
     try {
       ok = statSync(cwd).isDirectory();
@@ -70,7 +70,7 @@ export class SessionManager extends EventEmitter {
     if (!ok) throw new Error(`La carpeta no existe: ${cwd}`);
     const id = randomUUID();
     const entry: Entry = {
-      info: { id, kind, cwd, status: 'iniciando', exitCode: null },
+      info: { id, kind, cwd, status: 'iniciando', exitCode: null, ...(layout && { layout }) },
       pty: null,
       buffer: new RingBuffer(200_000),
     };
@@ -167,6 +167,14 @@ export class SessionManager extends EventEmitter {
     const clean = name.trim().slice(0, 60);
     if (clean) entry.info.name = clean;
     else delete entry.info.name;
+    this.emitSession(entry);
+  }
+
+  setLayout(id: string, layout: Layout): void {
+    const entry = this.sessions.get(id);
+    if (!entry) return;
+    const { x, y, w, h } = layout;
+    entry.info.layout = { x, y, w: Math.max(w, 360), h: Math.max(h, 220) };
     this.emitSession(entry);
   }
 
