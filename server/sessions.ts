@@ -30,6 +30,7 @@ interface Entry {
 interface Opts {
   spawn: Spawn;
   hooksPath: string;
+  mcpPath: string;
   port: number;
   token: string;
   claudeBin: string;
@@ -224,7 +225,7 @@ export class SessionManager extends EventEmitter {
 
   private launch(entry: Entry, resuming: boolean): void {
     const { id, kind, cwd } = entry.info;
-    const { spawn, hooksPath, port, token, claudeBin, shell } = this.opts;
+    const { spawn, hooksPath, mcpPath, port, token, claudeBin, shell } = this.opts;
     const raw: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined) raw[k] = v;
     const env = process.env.CLAUDECODE ? cleanEnv(raw) : raw; // solo limpia si Colmena nació dentro de Claude
@@ -233,7 +234,7 @@ export class SessionManager extends EventEmitter {
     env.COLMENA_SESSION = id;
     const [file, args] =
       kind === 'claude'
-        ? [claudeBin, [resuming ? '--resume' : '--session-id', resuming ? (entry.resumeId ?? id) : id, '--settings', hooksPath]]
+        ? [claudeBin, [resuming ? '--resume' : '--session-id', resuming ? (entry.resumeId ?? id) : id, '--settings', hooksPath, '--mcp-config', mcpPath]]
         : [shell, []];
     const pty = spawn(file, args, { cwd, env, cols: 120, rows: 30 });
     entry.pty = pty;

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import * as pty from 'node-pty';
 import { SessionManager } from './sessions.ts';
 import type { Spawn } from './sessions.ts';
-import { writeHooksFile } from './hooks.ts';
+import { writeHooksFile, writeMcpFile } from './hooks.ts';
 import { loadState } from './store.ts';
 import { createServer } from './server.ts';
 
@@ -37,10 +37,12 @@ const spawn: Spawn = (file, args, { cwd, env, cols, rows }) =>
   pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows, useConpty: true });
 
 const hooksPath = await writeHooksFile(dataDir);
+const mcpPath = await writeMcpFile(dataDir);
 const state = await loadState(stateFile);
 const manager = new SessionManager({
   spawn,
   hooksPath,
+  mcpPath,
   port,
   token,
   claudeBin: process.env.COLMENA_CLAUDE ?? resolveOnPath('claude'),
@@ -60,6 +62,7 @@ try {
   stateFile,
   recents: state.recents,
   order: state.order,
+  memoryDir: join(dataDir, 'memoria'),
 });
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;

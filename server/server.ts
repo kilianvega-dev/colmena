@@ -9,6 +9,7 @@ import type { ClientMessage, ServerMessage } from './protocol.ts';
 import { parseHookPayload } from './hooks.ts';
 import { isAllowedHost, isAllowedOrigin, sameToken } from './security.ts';
 import { addRecent, isLayout, saveState } from './store.ts';
+import { deleteNote, formatResults, instructionsFor, loadNotes, recordNote, searchNotes } from './memory.ts';
 
 interface Opts {
   manager: SessionManager;
@@ -19,6 +20,7 @@ interface Opts {
   stateFile: string;
   recents: string[];
   order?: string[];
+  memoryDir: string;
 }
 
 const TYPES: Record<string, string> = {
@@ -32,7 +34,7 @@ const TYPES: Record<string, string> = {
 };
 
 export async function createServer(opts: Opts): Promise<{ close(): Promise<void>; port: number }> {
-  const { manager, token, staticDir, devPort, stateFile } = opts;
+  const { manager, token, staticDir, devPort, stateFile, memoryDir } = opts;
   let recents = opts.recents;
   const ids = manager.list().map((s) => s.id);
   const saved = (opts.order ?? []).filter((id) => ids.includes(id));
@@ -74,6 +76,15 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     schedule();
   });
 
+  // Un solo escritor: dos sesiones que recuerdan a la vez no se pisan la misma nota.
+  let notesQueue: Promise<unknown> = Promise.resolve();
+  const withNotes = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = notesQueue.then(fn);
+    notesQueue = run.catch(() => {});
+    return run;
+  };
+  const broadcastNotes = async () => broadcast({ type: 'notes', notes: await loadNotes(memoryDir) });
+
   function handle(ws: WebSocket, msg: ClientMessage) {
     try {
       switch (msg.type) {
@@ -109,6 +120,14 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
           schedule();
           break;
         }
+        case 'deleteNote': {
+          if (typeof msg.name !== 'string') throw new Error('Solicitud no válida');
+          withNotes(async () => {
+            await deleteNote(memoryDir, msg.name);
+            await broadcastNotes();
+          }).catch((e) => send(ws, { type: 'error', message: e instanceof Error ? e.message : String(e) }));
+          break;
+        }
       }
     } catch (e) {
       send(ws, { type: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -118,6 +137,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
   wss.on('connection', (ws) => {
     send(ws, snapshot());
     for (const s of manager.list()) send(ws, { type: 'replay', id: s.id, data: manager.replay(s.id) });
+    void loadNotes(memoryDir).then((notes) => send(ws, { type: 'notes', notes }));
     ws.on('message', (raw) => {
       let msg: ClientMessage;
       try {
@@ -159,7 +179,8 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     res.writeHead(code).end();
   }
 
-  function hook(req: IncomingMessage, res: ServerResponse) {
+  // Lee un cuerpo JSON con token, hasta 64 KB. undefined = JSON roto; ya respondió si devuelve null.
+  function readJson(req: IncomingMessage, res: ServerResponse, cb: (body: unknown) => void) {
     if (!sameToken(req.headers['x-colmena-token'], token)) {
       req.resume();
       return end(res, 401);
@@ -174,19 +195,55 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     });
     req.on('end', () => {
       if (tooBig) return end(res, 413);
-      let parsed = null;
+      let body: unknown;
       try {
-        parsed = parseHookPayload(JSON.parse(Buffer.concat(chunks).toString()));
+        body = JSON.parse(Buffer.concat(chunks).toString());
       } catch {}
+      cb(body);
+    });
+  }
+
+  function hook(req: IncomingMessage, res: ServerResponse) {
+    readJson(req, res, (body) => {
+      const parsed = parseHookPayload(body);
       const colmenaId = String(req.headers['x-colmena-session'] ?? '');
       if (!parsed || !colmenaId) return end(res, 400);
       end(res, manager.applyHook(colmenaId, parsed.event, parsed.sessionId) ? 204 : 404);
     });
   }
 
+  function json(res: ServerResponse, code: number, body: object) {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
+  }
+
+  // El MCP de cada sesión de Claude (memory-mcp.cjs) llega aquí con el mismo token y cabecera que los hooks.
+  function memory(req: IncomingMessage, res: ServerResponse) {
+    readJson(req, res, (body) => {
+      const session = manager.list().find((s) => s.id === req.headers['x-colmena-session']);
+      if (!session) return json(res, 404, { error: 'Sesión desconocida para Colmena' });
+      if (typeof body !== 'object' || body === null) return json(res, 400, { error: 'Solicitud no válida' });
+      const b = body as Record<string, unknown>;
+      const author = session.name ?? session.cwd.split(/[\\/]/).filter(Boolean).pop() ?? session.cwd;
+      withNotes(async () => {
+        if (b.accion === 'indice') return instructionsFor(await loadNotes(memoryDir), session.cwd);
+        if (b.accion === 'buscar') return formatResults(searchNotes(await loadNotes(memoryDir), String(b.consulta ?? '')));
+        if (b.accion === 'recordar') {
+          const n = await recordNote(memoryDir, b, { folder: session.cwd, author });
+          await broadcastNotes();
+          return `Guardada la nota "${n.name}". Las demás sesiones de Colmena ya pueden verla.`;
+        }
+        throw new Error('Acción desconocida');
+      }).then(
+        (texto) => json(res, 200, { texto }),
+        (e) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }),
+      );
+    });
+  }
+
   const server = createHttp((req, res) => {
     if (!isAllowedHost(req.headers.host, port)) return end(res, 403);
     if (req.method === 'POST' && req.url === '/hook') return hook(req, res);
+    if (req.method === 'POST' && req.url === '/memoria') return memory(req, res);
     if (req.method === 'GET') return void serveStatic(req.url ?? '/', res);
     end(res, 404);
   });

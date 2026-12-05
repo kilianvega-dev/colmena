@@ -23,7 +23,7 @@ function setup() {
     ptys.push(p);
     return p;
   };
-  const m = new SessionManager({ spawn, hooksPath: 'h.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', shell: 'powershell.exe' });
+  const m = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', shell: 'powershell.exe' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-'));
   return { m, calls, ptys, tmp };
 }
@@ -33,7 +33,7 @@ test('create claude lanza claude con session-id y env', () => {
   const info = m.create('claude', tmp);
   expect(info.status).toBe('iniciando');
   expect(calls[0].file).toBe('claude.exe');
-  expect(calls[0].args).toEqual(['--session-id', info.id, '--settings', 'h.json']);
+  expect(calls[0].args).toEqual(['--session-id', info.id, '--settings', 'h.json', '--mcp-config', 'm.json']);
   expect(calls[0].opts.env.COLMENA_TOKEN).toBe('tok');
   expect(calls[0].opts.env.COLMENA_PORT).toBe('1234');
   expect(calls[0].opts.env.COLMENA_SESSION).toBe(info.id);
@@ -76,7 +76,7 @@ test('resume de claude cerrada usa --resume; terminal lanza error', () => {
   ptys[1].emitExit({ exitCode: 0 });
   const r = m.resume(c.id);
   expect(r.status).toBe('iniciando');
-  expect(calls[2].args).toEqual(['--resume', c.id, '--settings', 'h.json']);
+  expect(calls[2].args).toEqual(['--resume', c.id, '--settings', 'h.json', '--mcp-config', 'm.json']);
   expect(() => m.resume(t.id)).toThrow();
   ptys[0].emitData('viejo'); // pty reemplazado: se ignora
   expect(m.replay(c.id)).toBe('');
@@ -121,7 +121,7 @@ function throwingSetup(tmp: string, state: { fail: boolean; killFails?: boolean 
       },
     };
   };
-  return new SessionManager({ spawn, hooksPath: 'h.json', port: 1, token: 't', claudeBin: 'c', shell: 's' });
+  return new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1, token: 't', claudeBin: 'c', shell: 's' });
 }
 
 test('create con spawn que lanza no deja sesión fantasma', () => {

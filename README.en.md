@@ -21,6 +21,7 @@ With two or three Claude sessions open in different terminals, it's easy to lose
 - **Alerts** when a session switches to waiting: a short beep, a browser notification, a highlighted panel and the count in the tab title, for example `(2) Colmena`.
 - **Nothing is lost on reload:** terminals live on the server, so reopening the tab shows the latest output of each one.
 - **Resume** after a restart: Colmena remembers your sessions and picks them up again with `claude --resume`.
+- **Shared memory:** what one Claude session learns, the others know. Each session gets `recordar` (remember) and `buscar` (search) tools and starts with the notes for its folder plus the general rules. The "Memoria" button shows who wrote what and lets you delete notes. The idea comes from [BrainHUD](https://github.com/LATINALU/BrainHUD), adapted for Colmena.
 - **Infinite canvas** ("Cuadrícula | Lienzo" toggle): place panels wherever you want, resize them from the corner and zoom out to see them all. Terminals are used at 100%; when zoomed out, clicking a panel zooms into it and lets you type. Alt+1…9 and the "te espera" counter move the view to a panel even when it's off-screen.
 - **Keyboard shortcuts:** Alt+N for a new session, Alt+1…9 to jump to a panel, Alt+Shift+←/→ to reorder in the grid. Double-click or F2 renames a panel.
 
@@ -53,12 +54,14 @@ Node server (node-pty)  ◄──── POST /hook ──── hook-relay.cjs
 - Each Claude session is started with `--settings` pointing to Colmena's own hooks file. Those hooks run `hook-relay.cjs`, which sends the event to the local server.
 - **`~/.claude/settings.json` is never touched,** nor any other global configuration. The hooks only exist in the sessions Colmena opens, so your other Claude Code sessions are unaffected.
 - State and recent folders are saved in `%APPDATA%\colmena\`.
+- Each session also gets `--mcp-config` with a tiny dependency-free MCP (`memory-mcp.cjs`). It writes nothing itself: it forwards `recordar` and `buscar` to the server, the only writer, which signs each note with its session and shows it live. Notes live in `%APPDATA%\colmena\memoria\` as Markdown in Claude Code's memory format.
 
 ## Security
 
 - The server listens **only on `127.0.0.1`**. There is no authentication, so don't expose it to the network.
 - It rejects requests whose `Host` or `Origin` aren't Colmena's own, so no web page open in your browser can connect to your terminals (this also blocks DNS rebinding).
-- Hook events require a random token generated at every start.
+- Hook events and memory requests require a random token generated at every start.
+- One session's notes reach the others, so each note shows which session wrote it and can be deleted from "Memoria".
 
 ## Development
 
