@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Group, Panel as ResizablePanel, Separator } from 'react-resizable-panels';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
-import { LayoutGrid, Plus, Waypoints, X } from 'lucide-react';
+import { Brain, LayoutGrid, Plus, Waypoints, X } from 'lucide-react';
+import { MemoryDialog } from './MemoryDialog.tsx';
 import { firstWaiting, notifyWaiting, titleFor, waitingCount } from './notify.ts';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -22,10 +23,22 @@ function rowsOf<T>(items: T[]): T[][] {
 }
 
 export function App() {
-  const { sessions, order, recents, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
+  const { sessions, order, recents, notes, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  // Punto miel en «Memoria» cuando llegó una nota después de la última vez que se abrió.
+  const [memorySeen, setMemorySeen] = useState(() => {
+    try { return localStorage.getItem('colmena.memoriaVista') ?? ''; } catch { return ''; }
+  });
+  const newestNote = notes.reduce((m, n) => (n.updated > m ? n.updated : m), '');
+  const hasNewNotes = newestNote > memorySeen;
+  const closeMemory = useCallback(() => {
+    setMemoryOpen(false);
+    setMemorySeen(newestNote);
+    try { localStorage.setItem('colmena.memoriaVista', newestNote); } catch { /* sin almacenamiento */ }
+  }, [newestNote]);
   const [view, setView] = useState<'grid' | 'canvas'>(() => {
     try { return localStorage.getItem('colmena.vista') === 'canvas' ? 'canvas' : 'grid'; } catch { return 'grid'; }
   });
@@ -135,6 +148,17 @@ export function App() {
             {waitingN === 1 ? '1 te espera' : `${waitingN} te esperan`}
           </button>
         )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="relative"
+          aria-label={`Memoria compartida: ${notes.length === 1 ? '1 nota' : `${notes.length} notas`}${hasNewNotes ? ', hay notas nuevas' : ''}`}
+          onClick={() => setMemoryOpen(true)}
+        >
+          <Brain className={hasNewNotes ? 'text-honey' : undefined} /> Memoria
+          {notes.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{notes.length}</span>}
+          {hasNewNotes && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-honey" aria-hidden />}
+        </Button>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button size="sm" aria-keyshortcuts="Alt+N" onClick={openDialog}>
@@ -144,6 +168,7 @@ export function App() {
           <TooltipContent>Alt+N</TooltipContent>
         </Tooltip>
       </header>
+      {memoryOpen && <MemoryDialog notes={notes} send={send} onClose={closeMemory} />}
       {dialogOpen && (
         <NewSessionDialog recents={recents} send={send} error={lastError} sessionCount={sessions.length} onClose={closeDialog} />
       )}

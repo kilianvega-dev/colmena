@@ -45,7 +45,7 @@
   "scripts": {
     "test": "vitest run",
     "build": "vite build",
-    "build:server": "tsc -p tsconfig.server.json && node -e \"require('fs').copyFileSync('server/hook-relay.cjs','lib/hook-relay.cjs')\"",
+    "build:server": "tsc -p tsconfig.server.json && node -e \"for(const f of ['hook-relay.cjs','memory-mcp.cjs'])require('fs').copyFileSync('server/'+f,'lib/'+f)\"",
     "prepack": "npm run build && npm run build:server",
     "start": "vite build && node server/index.ts",
     "dev": "concurrently -n server,web \"node --env-file=.env.dev --watch server/index.ts\" \"vite\""

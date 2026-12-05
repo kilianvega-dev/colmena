@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { request } from 'node:http';
 import WebSocket from 'ws';
 import { SessionManager } from '../server/sessions.ts';
@@ -28,9 +28,9 @@ async function setup() {
     ptys.push(p);
     return p;
   };
-  const manager = new SessionManager({ spawn, hooksPath: 'h.json', port: 0, token: TOKEN, claudeBin: 'claude', shell: 'sh' });
+  const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', shell: 'sh' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-srv-'));
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, stateFile: join(tmp, 's.json'), recents: [] });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [] });
   cleanups.push(srv.close);
   return { manager, ptys, tmp, srv };
 }
@@ -119,9 +119,9 @@ test('create con carpeta inexistente: error solo a ese cliente', async () => {
 
 test('el orden guardado se respeta, filtra fantasmas y añade faltantes', async () => {
   const { manager, tmp } = await setup();
-  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
+  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
   m2.restore([{ id: 'A', kind: 'terminal', cwd: tmp }, { id: 'B', kind: 'terminal', cwd: tmp }, { id: 'C', kind: 'terminal', cwd: tmp }]);
-  const srv = await createServer({ manager: m2, port: 0, token: TOKEN, staticDir: null, stateFile: join(tmp, 'o.json'), recents: [], order: ['B', 'A', 'ghost'] });
+  const srv = await createServer({ manager: m2, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 'o.json'), recents: [], order: ['B', 'A', 'ghost'] });
   cleanups.push(srv.close);
   const c = await client(srv.port);
   const snap = await c.waitFor((m) => m.type === 'snapshot');
@@ -214,8 +214,8 @@ test('los estáticos no dejan salir de su carpeta (path traversal)', async () =>
   mkdirSync(site);
   writeFileSync(join(site, 'index.html'), '<p>colmena</p>');
   writeFileSync(join(root, 'secreto.txt'), 'NO-DEBE-SALIR');
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, stateFile: join(root, 's.json'), recents: [] });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, memoryDir: join(root, 'mem'), stateFile: join(root, 's.json'), recents: [] });
   cleanups.push(srv.close);
   expect((await get(srv.port, '/')).body).toContain('colmena');
   for (const path of ['/../secreto.txt', '/%2e%2e/secreto.txt', '/..%5csecreto.txt', '/%2e%2e%2fsecreto.txt']) {
@@ -228,8 +228,8 @@ test('el origen de Vite solo se acepta en modo desarrollo', async () => {
   const { srv } = await setup();
   await expect(client(srv.port, 'http://localhost:5173')).rejects.toThrow();
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-dev-'));
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
-  const dev = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, devPort: 5173, stateFile: join(tmp, 's.json'), recents: [] });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
+  const dev = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, devPort: 5173, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [] });
   cleanups.push(dev.close);
   const c = await client(dev.port, 'http://localhost:5173');
   await c.waitFor((m) => m.type === 'snapshot');
@@ -255,4 +255,58 @@ test('layout con valores no numéricos se rechaza', async () => {
   const s = await a.waitFor((m) => m.type === 'session');
   a.ws.send(JSON.stringify({ type: 'layout', id: s.session.id, layout: { x: 'a', y: 0, w: 400, h: 300 } }));
   await a.waitFor((m) => m.type === 'error');
+});
+
+test('memoria: el MCP de una sesión recuerda, busca y el panel lo ve en vivo', async () => {
+  const { spawn: spawnProc } = await import('node:child_process');
+  const { manager, srv, tmp } = await setup();
+  const info = manager.create('claude', tmp);
+  const c = await client(srv.port);
+  await c.waitFor((m) => m.type === 'notes' && m.notes.length === 0);
+
+  // sin token ni sesión conocida no hay memoria
+  expect(await http(srv.port, 'POST', '/memoria', {}, '{}')).toBe(401);
+  expect(await http(srv.port, 'POST', '/memoria', { 'x-colmena-token': TOKEN, 'x-colmena-session': 'nada' }, '{"accion":"indice"}')).toBe(404);
+
+  const mcp = spawnProc(process.execPath, [join(import.meta.dirname, '..', 'server', 'memory-mcp.cjs')], {
+    env: { ...process.env, COLMENA_PORT: String(srv.port), COLMENA_TOKEN: TOKEN, COLMENA_SESSION: info.id },
+  });
+  cleanups.push(async () => void mcp.kill());
+  const replies = new Map<number, any>();
+  let buf = '';
+  mcp.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const m = JSON.parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      replies.set(m.id, m);
+    }
+  });
+  let next = 1;
+  const rpc = async (method: string, params?: object) => {
+    const id = next++;
+    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    await vi.waitFor(() => expect(replies.has(id)).toBe(true), { timeout: 3000 });
+    return replies.get(id);
+  };
+
+  const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+  expect(init.result.instructions).toContain('Todavía no hay notas');
+  mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  expect((await rpc('tools/list')).result.tools.map((t: any) => t.name)).toEqual(['recordar', 'buscar']);
+
+  const saved = await rpc('tools/call', { name: 'recordar', arguments: { nombre: 'Puerto', descripcion: 'El puerto de Colmena', tipo: 'project', contenido: '4777 por defecto.' } });
+  expect(saved.result.isError).toBeUndefined();
+  const live = await c.waitFor((m) => m.type === 'notes' && m.notes.length === 1);
+  expect(live.notes[0]).toMatchObject({ name: 'puerto', folder: tmp, author: basename(tmp) });
+
+  const found = await rpc('tools/call', { name: 'buscar', arguments: { consulta: 'puerto' } });
+  expect(found.result.content[0].text).toContain('4777 por defecto.');
+  const bad = await rpc('tools/call', { name: 'recordar', arguments: { nombre: '!!!' } });
+  expect(bad.result.isError).toBe(true);
+  expect((await rpc('nada/raro')).error.code).toBe(-32601);
+
+  c.ws.send(JSON.stringify({ type: 'deleteNote', name: 'puerto' }));
+  await c.waitFor((m) => m.type === 'notes' && m.notes.length === 0 && c.msgs.indexOf(m) > c.msgs.indexOf(live));
 });

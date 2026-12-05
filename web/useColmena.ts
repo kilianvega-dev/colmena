@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClientMessage, ServerMessage, SessionInfo } from '../server/protocol.ts';
+import type { ClientMessage, Note, ServerMessage, SessionInfo } from '../server/protocol.ts';
 
 type Listener = (data: string, replay: boolean) => void;
 const MAX_BUFFER = 1_000_000;
@@ -8,6 +8,7 @@ export function useColmena() {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [order, setOrder] = useState<string[]>([]);
   const [recents, setRecents] = useState<string[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -68,6 +69,9 @@ export function useColmena() {
             setSessions((s) => s.filter((x) => x.id !== m.id));
             setOrder((o) => o.filter((x) => x !== m.id));
             break;
+          case 'notes':
+            setNotes(m.notes);
+            break;
           case 'error':
             replacing.current = null;
             setLastError(m.message);
@@ -103,5 +107,5 @@ export function useColmena() {
 
   const dismissError = useCallback(() => { clearTimeout(errTimer.current); setLastError(null); }, []);
 
-  return { sessions, order, recents, connected, send, reopen, subscribe, lastError, dismissError };
+  return { sessions, order, recents, notes, connected, send, reopen, subscribe, lastError, dismissError };
 }

@@ -1,6 +1,9 @@
 export type SessionKind = 'claude' | 'terminal';
 export type SessionStatus = 'iniciando' | 'trabajando' | 'esperando' | 'terminado' | 'cerrado';
 export interface Layout { x: number; y: number; w: number; h: number } // posición y tamaño en el lienzo
+export type NoteType = 'feedback' | 'project' | 'user' | 'reference';
+// Nota de la memoria compartida; folder y author son de la sesión que la escribió primero.
+export interface Note { name: string; description: string; type: NoteType; folder: string; author: string; updated: string; body: string }
 export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; }
 
 export type ClientMessage =
@@ -12,7 +15,8 @@ export type ClientMessage =
   | { type: 'resize'; id: string; cols: number; rows: number }
   | { type: 'reorder'; ids: string[] }
   | { type: 'rename'; id: string; name: string } // nombre vacío = volver al de la carpeta
-  | { type: 'layout'; id: string; layout: Layout };
+  | { type: 'layout'; id: string; layout: Layout }
+  | { type: 'deleteNote'; name: string };
 
 export type ServerMessage =
   | { type: 'snapshot'; sessions: SessionInfo[]; order: string[]; recents: string[] }
@@ -20,4 +24,5 @@ export type ServerMessage =
   | { type: 'output'; id: string; data: string }
   | { type: 'replay'; id: string; data: string }
   | { type: 'removed'; id: string }
+  | { type: 'notes'; notes: Note[] }
   | { type: 'error'; message: string };
