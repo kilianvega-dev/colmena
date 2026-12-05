@@ -1,6 +1,6 @@
 {
   "name": "claude-colmena",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Local dashboard to run several Claude Code sessions side by side and see which one needs you",
   "type": "module",
   "bin": {
