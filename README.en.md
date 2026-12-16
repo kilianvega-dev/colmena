@@ -27,6 +27,19 @@ With two or three Claude sessions open in different terminals, it's easy to lose
 
 ![The canvas with four terminals placed freely over a honeycomb background](docs/lienzo.jpg)
 
+## Several agents on the same project
+
+Each panel can be **Claude Code**, **OpenCode**, **another command** (for example `copilot`) or a **terminal**. Colmena only lists the agents you have installed, and for Claude you can pick the model (`opus`, `sonnet`, `haiku` or any you type).
+
+To let two agents work on the same repo at once without stepping on each other, tick **Aislar en su propia rama** (isolate on its own branch):
+
+- Colmena creates a *git worktree*: a separate working copy in `<repo>-colmena\<branch>`, on the branch `colmena/<agent>-<n>`, starting from where your repo is now. You can also type the branch name.
+- The box ticks itself when another session is already open in that folder.
+- Each panel header shows the agent's icon and color, its model and its branch.
+- When you remove an isolated panel you choose **Conservar carpeta** (keep folder) or **Borrar carpeta** (delete folder). A folder with uncommitted changes is never deleted, and the branch is always kept, so the work stays in git to review or merge.
+
+Live status (working, waiting…) comes from Claude Code's hooks; other agents show as open or closed. OpenCode resumes into the same conversation. The idea comes from [Orca](https://orca.dev), adapted for Colmena.
+
 ## Requirements
 
 - Windows 10 or 11 (Mac and Linux are untested).
@@ -39,7 +52,7 @@ With two or three Claude sessions open in different terminals, it's easy to lose
 npx claude-colmena
 ```
 
-Open http://127.0.0.1:4777. With **Nueva sesión** (New session) you pick Claude or Terminal and a folder, either from your recent ones or by pasting a path. Change the port with the `COLMENA_PORT` variable.
+Open http://127.0.0.1:4777. With **Nueva sesión** (New session) you pick the agent and a folder, either from your recent ones or by pasting a path. Change the port with the `COLMENA_PORT` variable.
 
 ## How it works
 
