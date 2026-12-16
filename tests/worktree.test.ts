@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, rm, writeFile, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, access, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -15,7 +15,7 @@ let base: string;
 let repo: string;
 
 beforeEach(async () => {
-  base = await mkdtemp(join(tmpdir(), 'colmena-wt-'));
+  base = await realpath(await mkdtemp(join(tmpdir(), 'colmena-wt-'))); // nombre largo: en el CI tmpdir() trae RUNNER~1 y git no
   repo = join(base, 'repo');
   await mkdir(repo);
   await git(repo, 'init');
