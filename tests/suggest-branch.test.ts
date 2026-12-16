@@ -1,4 +1,4 @@
-import { suggestBranch } from '../web/NewSessionDialog.tsx';
+import { suggestBranch } from '../web/branch.ts';
 
 const s = (branch?: string) => ({ id: 'x', kind: 'claude', cwd: 'C:/r', status: 'iniciando', exitCode: null, branch }) as any;
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, GitBranch } from 'lucide-react';
 import type { AgentInfo, ClientMessage, SessionInfo, SessionKind } from '../server/protocol.ts';
 import { AGENT_UI } from './agents-ui.ts';
+import { suggestBranch } from './branch.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -17,13 +18,6 @@ interface Props {
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
-
-// Rama propuesta: colmena/<agente>-<n>, con el siguiente n que no usa ninguna sesión abierta (git valida el resto).
-export function suggestBranch(kind: SessionKind, sessions: SessionInfo[]): string {
-  const prefix = `colmena/${kind}-`;
-  const used = sessions.map((s) => s.branch ?? '').filter((b) => b.startsWith(prefix)).map((b) => Number(b.slice(prefix.length)) || 0);
-  return `${prefix}${Math.max(0, ...used) + 1}`;
-}
 
 const field = 'h-9 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring';
 
