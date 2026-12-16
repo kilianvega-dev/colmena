@@ -1,16 +1,17 @@
-export type SessionKind = 'claude' | 'terminal';
+export type SessionKind = 'claude' | 'opencode' | 'custom' | 'terminal';
+export interface AgentInfo { kind: SessionKind; label: string; available: boolean; live: boolean; models: string[] }
 export type SessionStatus = 'iniciando' | 'trabajando' | 'esperando' | 'terminado' | 'cerrado';
 export interface Layout { x: number; y: number; w: number; h: number } // posición y tamaño en el lienzo
 export type NoteType = 'feedback' | 'project' | 'user' | 'reference';
 // Nota de la memoria compartida; folder y author son de la sesión que la escribió primero.
 export interface Note { name: string; description: string; type: NoteType; folder: string; author: string; updated: string; body: string }
-export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; }
+export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string; }
 
 export type ClientMessage =
-  | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout } // layout: "Abrir de nuevo" hereda el lugar
+  | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout; model?: string; command?: string; isolate?: { branch: string } } // layout: "Abrir de nuevo" hereda el lugar
   | { type: 'resume'; id: string }
   | { type: 'close'; id: string }      // mata el proceso, conserva el panel
-  | { type: 'remove'; id: string }     // quita el panel (mata si vive)
+  | { type: 'remove'; id: string; deleteWorktree?: boolean }   // quita el panel (mata si vive)
   | { type: 'input'; id: string; data: string }
   | { type: 'resize'; id: string; cols: number; rows: number }
   | { type: 'reorder'; ids: string[] }
@@ -19,7 +20,7 @@ export type ClientMessage =
   | { type: 'deleteNote'; name: string };
 
 export type ServerMessage =
-  | { type: 'snapshot'; sessions: SessionInfo[]; order: string[]; recents: string[] }
+  | { type: 'snapshot'; sessions: SessionInfo[]; order: string[]; recents: string[]; agents: AgentInfo[] }
   | { type: 'session'; session: SessionInfo }
   | { type: 'output'; id: string; data: string }
   | { type: 'replay'; id: string; data: string }

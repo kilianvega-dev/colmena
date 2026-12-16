@@ -46,7 +46,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
   };
   const broadcast = (m: ServerMessage) => wss.clients.forEach((c) => send(c, m));
-  const snapshot = (): ServerMessage => ({ type: 'snapshot', sessions: manager.list(), order, recents });
+  const snapshot = (): ServerMessage => ({ type: 'snapshot', sessions: manager.list(), order, recents, agents: [] });
 
   let timer: NodeJS.Timeout | null = null;
   // En cola: dos guardados a la vez (el de close() y uno programado) pisarían el mismo .tmp.
