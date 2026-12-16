@@ -23,7 +23,7 @@ function rowsOf<T>(items: T[]): T[][] {
 }
 
 export function App() {
-  const { sessions, order, recents, notes, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
+  const { sessions, order, recents, notes, agents, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
@@ -170,7 +170,7 @@ export function App() {
       </header>
       {memoryOpen && <MemoryDialog notes={notes} send={send} onClose={closeMemory} />}
       {dialogOpen && (
-        <NewSessionDialog recents={recents} send={send} error={lastError} sessionCount={sessions.length} onClose={closeDialog} />
+        <NewSessionDialog recents={recents} agents={agents} sessions={sessions} send={send} error={lastError} sessionCount={sessions.length} onClose={closeDialog} />
       )}
       {/* con el diálogo abierto el error ya se muestra (y se anuncia) dentro de él */}
       {(!connected || (lastError && !dialogOpen)) && (

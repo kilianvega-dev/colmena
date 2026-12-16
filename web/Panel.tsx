@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { Play, RotateCcw, Sparkles, Square, SquareTerminal, X } from 'lucide-react';
+import { GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ClientMessage, SessionInfo } from '../server/protocol.ts';
+import { AGENT_UI, hasLiveStatus } from './agents-ui.ts';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -89,8 +91,15 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
     const v = value.trim();
     if (v !== name) send({ type: 'rename', id, name: v === folder ? '' : v });
   };
-  const label = kind === 'terminal' ? (status === 'cerrado' ? 'cerrada' : 'abierta') : status;
+  const label = hasLiveStatus(kind) ? status : status === 'cerrado' ? 'cerrada' : 'abierta';
   const waiting = status === 'esperando';
+  const agent = AGENT_UI[kind];
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  // Un panel aislado tiene su worktree: antes de quitarlo se pregunta qué hacer con la carpeta.
+  const remove = (deleteWorktree?: boolean) => {
+    setConfirmRemove(false);
+    send({ type: 'remove', id, ...(deleteWorktree && { deleteWorktree: true }) });
+  };
 
   return (
     <div
@@ -128,9 +137,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         {position <= 9 && (
           <Kbd className="nodrag" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
         )}
-        {kind === 'claude'
-          ? <Sparkles className="size-4 shrink-0 text-honey" aria-hidden />
-          : <SquareTerminal className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        <agent.Icon className="size-4 shrink-0" style={{ color: agent.color }} aria-hidden />
         {editing ? (
           <input
             autoFocus
@@ -156,23 +163,47 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
             {name}
           </button>
         )}
-        <span className="sr-only">{kind === 'claude' ? 'Claude' : 'Terminal'}</span>
+        <span className="sr-only">{agent.label}</span>
         <span
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
         >
           <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
           {label}
         </span>
+        {session.model && <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Modelo">{session.model}</span>}
+        {session.branch && (
+          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
+            <GitBranch className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{session.branch}</span>
+          </span>
+        )}
         <span className="flex-1" />
-        {status === 'cerrado' && kind === 'claude' && (
+        {status === 'cerrado' && (kind === 'claude' || kind === 'opencode') && (
           <IconAction label="Reanudar" onClick={() => send({ type: 'resume', id })}><Play /></IconAction>
         )}
         {status === 'cerrado' && kind === 'terminal' && (
           <IconAction label="Abrir de nuevo" onClick={() => reopen(id, cwd)}><RotateCcw /></IconAction>
         )}
         <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
-        <IconAction label="Quitar" onClick={() => send({ type: 'remove', id })}><X /></IconAction>
+        <IconAction label="Quitar" onClick={() => (session.worktree ? setConfirmRemove(true) : remove())}><X /></IconAction>
       </div>
+      {confirmRemove && (
+        <Dialog open onOpenChange={(open) => { if (!open) setConfirmRemove(false); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Quitar «{name}»</DialogTitle>
+              <DialogDescription>
+                Este panel trabaja en su propia carpeta (worktree). ¿Borrar también la carpeta? La rama <span className="font-mono">{session.branch}</span> se conserva siempre, y si la carpeta tiene cambios sin guardar no se borra.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirmRemove(false)}>Cancelar</Button>
+              <Button variant="secondary" onClick={() => remove(true)}>Borrar carpeta</Button>
+              <Button autoFocus onClick={() => remove()}>Conservar carpeta</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       <div
         className={`relative min-h-0 min-w-0 flex-1 bg-panel ${canvas ? 'nodrag nowheel' : ''}`}
         // Ctrl + rueda (y pellizcar) hace zoom del lienzo aunque el puntero esté sobre la terminal
