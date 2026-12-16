@@ -71,6 +71,21 @@ Estas respuestas cambian el detalle de la implementación, no lo que se construy
 5. **OpenCode:** que `opencode-cli.exe` abra su interfaz de terminal en un pty y cuál es su opción de modelo.
 6. **Modelos que ofrece Gemini** con la cuenta de Kilian, para la lista corta.
 
+### Resultados de la verificación (2026-12-16)
+
+- **Gemini CLI 0.73.0 ya no funciona con la cuenta personal de Google** (`oauth_creds.json` presente). Responde: *"This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products"*. Solo sigue funcionando con una llave de API (Google AI Studio) o con un proyecto de Google Cloud. Por eso los hooks no se pudieron probar en vivo.
+- Opciones de Gemini confirmadas con `--help`:
+  - `-m/--model`;
+  - `--session-id <uuid>` (igual que Claude);
+  - `-r/--resume latest|<índice>`;
+  - `--skip-trust`.
+- Modelos de la cuenta (`--list-models`): `auto`, `gemini-2.5-pro`, `gemini-3.5-flash`, `gemini-3.1-flash-lite`.
+- **Hooks por sesión:** el código de Gemini acepta `GEMINI_CLI_SYSTEM_DEFAULTS_PATH` (archivo base de menor prioridad), `GEMINI_CLI_SYSTEM_SETTINGS_PATH` y `GEMINI_CLI_USER_SETTINGS`. La vía **a** con `GEMINI_CLI_SYSTEM_DEFAULTS_PATH` es la candidata, pero falta probarla con una autenticación que funcione. `~/.gemini/settings.json` quedó intacto.
+- **Antigravity** (44.9.1) no trae un agente de terminal: `resources/bin` solo tiene `agy-desktop-helper.exe`, `agy-desktop-rtc.exe` y `language_server.exe`. No puede ser un panel de Colmena.
+- **OpenCode** (`resources/opencode-cli.exe`): `opencode [directorio]` abre su interfaz de terminal, `--session/-s <id>` crea o continúa una sesión con el id que le damos, y `--continue`. No expone una opción de modelo en la línea de comandos (se configura dentro de OpenCode).
+- Gemini en Windows es un `.cmd`: hay que lanzarlo con `node <npm>/node_modules/@google/gemini-cli/bundle/gemini.js`, no con el shell, para que los argumentos no se partan.
+- Script de la verificación: `spike/gemini-hooks-check.mjs`.
+
 ## Enfoque técnico (decisiones de Claude)
 
 - **Registro de agentes** en el servidor (`server/agents.ts`): por agente, cómo detectarlo, cómo armar el comando (con modelo, hooks y reanudar) y si tiene estado en vivo. Es una función pura con pruebas.
