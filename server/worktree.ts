@@ -14,6 +14,11 @@ export async function repoRoot(cwd: string): Promise<string | null> {
   }
 }
 
+// Repo principal a partir de cualquiera de sus worktrees (o del propio repo).
+export async function mainRepo(dir: string): Promise<string> {
+  return path.dirname(path.resolve(dir, (await git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim()));
+}
+
 export async function nextBranch(repo: string, agent: string): Promise<string> {
   for (let n = 1; ; n++) {
     const name = `colmena/${agent}-${n}`;

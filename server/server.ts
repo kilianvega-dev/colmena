@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { SessionManager } from './sessions.ts';
-import type { ClientMessage, ServerMessage } from './protocol.ts';
+import type { AgentInfo, ClientMessage, ServerMessage } from './protocol.ts';
+import { addWorktree, mainRepo, removeWorktree, repoRoot } from './worktree.ts';
 import { parseHookPayload } from './hooks.ts';
 import { isAllowedHost, isAllowedOrigin, sameToken } from './security.ts';
 import { addRecent, isLayout, saveState } from './store.ts';
@@ -21,6 +22,7 @@ interface Opts {
   recents: string[];
   order?: string[];
   memoryDir: string;
+  agents: AgentInfo[];
 }
 
 const TYPES: Record<string, string> = {
@@ -46,14 +48,14 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
   };
   const broadcast = (m: ServerMessage) => wss.clients.forEach((c) => send(c, m));
-  const snapshot = (): ServerMessage => ({ type: 'snapshot', sessions: manager.list(), order, recents, agents: [] });
+  const snapshot = (): ServerMessage => ({ type: 'snapshot', sessions: manager.list(), order, recents, agents: opts.agents });
 
   let timer: NodeJS.Timeout | null = null;
   // En cola: dos guardados a la vez (el de close() y uno programado) pisarían el mismo .tmp.
   // Cada uno toma el estado al ejecutarse, así que el último escrito siempre es el más nuevo.
   let saving = Promise.resolve();
   const persist = () => (saving = saving.then(async () => {
-    const sessions = manager.list().map(({ id, kind, cwd, name, layout }) => ({ id, kind, cwd, name, layout, resumeId: manager.getResumeId(id) }));
+    const sessions = manager.list().map(({ id, kind, cwd, name, layout, model, command, branch, worktree }) => ({ id, kind, cwd, name, layout, model, command, branch, worktree, resumeId: manager.getResumeId(id) }));
     await saveState(stateFile, { sessions, order, recents }).catch((e) => console.error('No se pudo guardar el estado:', e));
   }));
   const schedule = () => {
@@ -85,21 +87,62 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
   };
   const broadcastNotes = async () => broadcast({ type: 'notes', notes: await loadNotes(memoryDir) });
 
+  // El proceso puede tardar en morir y bloquear la carpeta en Windows: reintenta salvo que haya cambios.
+  async function dropWorktree(dir: string) {
+    const repo = await mainRepo(dir);
+    for (let i = 1; ; i++) {
+      try {
+        return await removeWorktree(repo, dir);
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        if (reason === 'El worktree tiene cambios sin guardar' || i === 5) throw new Error(`${reason}. La carpeta quedó en ${dir}`);
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+  }
+
   function handle(ws: WebSocket, msg: ClientMessage) {
+    const fail = (e: unknown) => send(ws, { type: 'error', message: e instanceof Error ? e.message : String(e) });
     try {
       switch (msg.type) {
         case 'create': {
-          if ((msg.kind !== 'claude' && msg.kind !== 'terminal') || typeof msg.cwd !== 'string') throw new Error('Solicitud no válida');
+          const text = (x: unknown) => x === undefined || typeof x === 'string';
+          const kinds = ['claude', 'opencode', 'custom', 'terminal'];
+          const iso = msg.isolate;
+          if (!kinds.includes(msg.kind) || typeof msg.cwd !== 'string' || !text(msg.model) || !text(msg.command)
+            || (iso !== undefined && (typeof iso !== 'object' || iso === null || !text(iso.branch)))) throw new Error('Solicitud no válida');
           if (msg.layout !== undefined && !isLayout(msg.layout)) throw new Error('Solicitud no válida');
-          manager.create(msg.kind, msg.cwd, msg.layout);
-          recents = addRecent(recents, msg.cwd);
-          broadcast(snapshot());
-          schedule();
+          const { kind, cwd, layout, model, command } = msg;
+          void (async () => {
+            let extra: { branch?: string; worktree?: string } = {};
+            let dir = cwd;
+            if (iso) {
+              const repo = await repoRoot(cwd);
+              if (!repo) throw new Error('Esta carpeta no usa git');
+              dir = await addWorktree(repo, iso.branch);
+              extra = { branch: iso.branch, worktree: dir };
+            }
+            try {
+              manager.create(kind, dir, { layout, model, command, ...extra });
+            } catch (e) {
+              // el worktree recién creado no tiene cambios: se quita para no dejar una carpeta huérfana (la rama queda)
+              if (extra.worktree) await dropWorktree(extra.worktree).catch(() => {});
+              throw e;
+            }
+            recents = addRecent(recents, cwd);
+            broadcast(snapshot());
+            schedule();
+          })().catch(fail);
           break;
         }
         case 'resume': manager.resume(msg.id); break;
         case 'close': manager.close(msg.id); break;
-        case 'remove': manager.remove(msg.id); break;
+        case 'remove': {
+          const worktree = msg.deleteWorktree ? manager.list().find((x) => x.id === msg.id)?.worktree : undefined;
+          manager.remove(msg.id);
+          if (worktree) void dropWorktree(worktree).catch(fail);
+          break;
+        }
         case 'input': manager.write(msg.id, msg.data); break;
         case 'resize': manager.resize(msg.id, msg.cols, msg.rows); break;
         case 'layout':
@@ -130,7 +173,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
         }
       }
     } catch (e) {
-      send(ws, { type: 'error', message: e instanceof Error ? e.message : String(e) });
+      fail(e);
     }
   }
 

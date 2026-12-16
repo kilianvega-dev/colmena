@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  repoRoot, nextBranch, assertBranchName, worktreePath, addWorktree, removeWorktree,
+  repoRoot, mainRepo, nextBranch, assertBranchName, worktreePath, addWorktree, removeWorktree,
 } from '../server/worktree.ts';
 
 const run = promisify(execFile);
@@ -61,5 +61,12 @@ describe('worktree', () => {
     await removeWorktree(repo, p);
     expect(await exists(p)).toBe(false);
     expect((await git(repo, 'branch', '--list', 'colmena/gemini-1')).stdout).toContain('colmena/gemini-1');
+  });
+});
+
+describe('mainRepo', () => {
+  it('desde un worktree devuelve el repo principal', async () => {
+    const p = await addWorktree(repo, 'colmena/claude-1');
+    expect((await mainRepo(p)).toLowerCase()).toBe(resolve(repo).toLowerCase());
   });
 });

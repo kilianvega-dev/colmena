@@ -23,7 +23,7 @@ function setup() {
     ptys.push(p);
     return p;
   };
-  const m = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', shell: 'powershell.exe' });
+  const m = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', opencodeBin: null, shell: 'powershell.exe' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-'));
   return { m, calls, ptys, tmp };
 }
@@ -121,7 +121,7 @@ function throwingSetup(tmp: string, state: { fail: boolean; killFails?: boolean 
       },
     };
   };
-  return new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1, token: 't', claudeBin: 'c', shell: 's' });
+  return new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1, token: 't', claudeBin: 'c', opencodeBin: null, shell: 's' });
 }
 
 test('create con spawn que lanza no deja sesión fantasma', () => {
@@ -289,6 +289,35 @@ test('create con layout nace ya ubicado (Abrir de nuevo hereda el lugar)', () =>
   const { m, tmp } = setup();
   const seen: any[] = [];
   m.on('session', (s) => seen.push(s));
-  m.create('terminal', tmp, { x: 1, y: 2, w: 640, h: 400 });
+  m.create('terminal', tmp, { layout: { x: 1, y: 2, w: 640, h: 400 } });
   expect(seen[0].layout).toEqual({ x: 1, y: 2, w: 640, h: 400 });
+});
+
+test('create con model pasa --model a claude', () => {
+  const { m, calls, tmp } = setup();
+  m.create('claude', tmp, { model: 'sonnet' });
+  expect(calls[0].args.slice(-2)).toEqual(['--model', 'sonnet']);
+  expect(m.list()[0].model).toBe('sonnet');
+});
+
+test('opencode sin instalar lanza y no deja sesión fantasma', () => {
+  const { m, calls, tmp } = setup();
+  expect(() => m.create('opencode', tmp)).toThrow('OpenCode no está instalado');
+  expect(m.list()).toEqual([]);
+  expect(calls).toHaveLength(0);
+});
+
+test('resume de opencode cerrada lanza con -s id', () => {
+  const { m, calls, ptys, tmp } = setup();
+  (m as any).opts.opencodeBin = 'oc.exe';
+  const o = m.create('opencode', tmp);
+  ptys[0].emitExit({ exitCode: 0 });
+  m.resume(o.id);
+  expect(calls[1]).toMatchObject({ file: 'oc.exe', args: ['-s', o.id] });
+});
+
+test('restore conserva model, command, branch y worktree', () => {
+  const { m, tmp } = setup();
+  m.restore([{ id: 'x', kind: 'claude', cwd: tmp, model: 'opus', branch: 'b', worktree: tmp }]);
+  expect(m.list()[0]).toMatchObject({ model: 'opus', branch: 'b', worktree: tmp });
 });

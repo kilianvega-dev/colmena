@@ -6,6 +6,8 @@ import WebSocket from 'ws';
 import { SessionManager } from '../server/sessions.ts';
 import type { PtyLike, Spawn } from '../server/sessions.ts';
 import { createServer } from '../server/server.ts';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const TOKEN = 'tok';
 const cleanups: (() => Promise<void>)[] = [];
@@ -28,9 +30,9 @@ async function setup() {
     ptys.push(p);
     return p;
   };
-  const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', shell: 'sh' });
+  const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', opencodeBin: null, shell: 'sh' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-srv-'));
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [] });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
   cleanups.push(srv.close);
   return { manager, ptys, tmp, srv };
 }
@@ -119,9 +121,9 @@ test('create con carpeta inexistente: error solo a ese cliente', async () => {
 
 test('el orden guardado se respeta, filtra fantasmas y añade faltantes', async () => {
   const { manager, tmp } = await setup();
-  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
+  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
   m2.restore([{ id: 'A', kind: 'terminal', cwd: tmp }, { id: 'B', kind: 'terminal', cwd: tmp }, { id: 'C', kind: 'terminal', cwd: tmp }]);
-  const srv = await createServer({ manager: m2, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 'o.json'), recents: [], order: ['B', 'A', 'ghost'] });
+  const srv = await createServer({ manager: m2, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 'o.json'), recents: [], order: ['B', 'A', 'ghost'], agents: [] });
   cleanups.push(srv.close);
   const c = await client(srv.port);
   const snap = await c.waitFor((m) => m.type === 'snapshot');
@@ -214,8 +216,8 @@ test('los estáticos no dejan salir de su carpeta (path traversal)', async () =>
   mkdirSync(site);
   writeFileSync(join(site, 'index.html'), '<p>colmena</p>');
   writeFileSync(join(root, 'secreto.txt'), 'NO-DEBE-SALIR');
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, memoryDir: join(root, 'mem'), stateFile: join(root, 's.json'), recents: [] });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, memoryDir: join(root, 'mem'), stateFile: join(root, 's.json'), recents: [], agents: [] });
   cleanups.push(srv.close);
   expect((await get(srv.port, '/')).body).toContain('colmena');
   for (const path of ['/../secreto.txt', '/%2e%2e/secreto.txt', '/..%5csecreto.txt', '/%2e%2e%2fsecreto.txt']) {
@@ -228,8 +230,8 @@ test('el origen de Vite solo se acepta en modo desarrollo', async () => {
   const { srv } = await setup();
   await expect(client(srv.port, 'http://localhost:5173')).rejects.toThrow();
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-dev-'));
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', shell: 's' });
-  const dev = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, devPort: 5173, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [] });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
+  const dev = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, devPort: 5173, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
   cleanups.push(dev.close);
   const c = await client(dev.port, 'http://localhost:5173');
   await c.waitFor((m) => m.type === 'snapshot');
@@ -309,4 +311,62 @@ test('memoria: el MCP de una sesión recuerda, busca y el panel lo ve en vivo', 
 
   c.ws.send(JSON.stringify({ type: 'deleteNote', name: 'puerto' }));
   await c.waitFor((m) => m.type === 'notes' && m.notes.length === 0 && c.msgs.indexOf(m) > c.msgs.indexOf(live));
+});
+
+function gitRepo() {
+  const repo = mkdtempSync(join(tmpdir(), 'colmena-git-'));
+  execFileSync('git', ['init'], { cwd: repo });
+  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--allow-empty', '-m', 'init'], { cwd: repo });
+  return repo;
+}
+
+test('create con isolate crea el worktree y la sesión corre ahí; el snapshot trae agents', async () => {
+  const { srv } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: 'colmena/claude-1' } }));
+  const s = await a.waitFor((m) => m.type === 'session');
+  expect(s.session.branch).toBe('colmena/claude-1');
+  expect(s.session.worktree).not.toBe(repo);
+  expect(s.session.cwd).toBe(s.session.worktree);
+  expect(existsSync(s.session.worktree)).toBe(true);
+  expect((await a.waitFor((m) => m.type === 'snapshot' && m.sessions.length === 1)).recents[0]).toBe(repo);
+});
+
+test('el snapshot trae los agentes recibidos', async () => {
+  const { srv } = await setup();
+  const a = await client(srv.port);
+  expect((await a.waitFor((m) => m.type === 'snapshot')).agents).toEqual([]);
+});
+
+test('isolate en carpeta sin git o con rama inválida da error', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp, isolate: { branch: 'colmena/x-1' } }));
+  expect((await a.waitFor((m) => m.type === 'error')).message).toBe('Esta carpeta no usa git');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: gitRepo(), isolate: { branch: '../x' } }));
+  await a.waitFor((m) => m.type === 'error' && m.message.startsWith('Nombre de rama no válido'));
+});
+
+test('remove con deleteWorktree: sucio conserva la carpeta con error, limpio la borra', async () => {
+  const { srv } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: 'colmena/claude-1' } }));
+  const s = (await a.waitFor((m) => m.type === 'session')).session;
+  writeFileSync(join(s.worktree, 'nuevo.txt'), 'x');
+  a.ws.send(JSON.stringify({ type: 'remove', id: s.id, deleteWorktree: true }));
+  const e = await a.waitFor((m) => m.type === 'error');
+  expect(e.message).toContain('cambios sin guardar');
+  expect(e.message).toContain('La carpeta quedó en');
+  expect(existsSync(s.worktree)).toBe(true);
+
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: 'colmena/claude-2' } }));
+  const s2 = (await a.waitFor((m) => m.type === 'session' && m.session.branch === 'colmena/claude-2')).session;
+  a.ws.send(JSON.stringify({ type: 'remove', id: s2.id, deleteWorktree: true }));
+  await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 3000 });
+  expect(execFileSync('git', ['branch', '--list', 'colmena/claude-2'], { cwd: repo }).toString()).toContain('colmena/claude-2');
 });

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type { Layout, SessionInfo, SessionKind } from './protocol.ts';
+import { buildLaunch } from './agents.ts';
 import type { SavedState } from './store.ts';
 import { nextStatus } from './state.ts';
 import { RingBuffer } from './ring-buffer.ts';
@@ -34,6 +35,7 @@ interface Opts {
   port: number;
   token: string;
   claudeBin: string;
+  opencodeBin: string | null;
   shell: string;
 }
 
@@ -63,7 +65,11 @@ export class SessionManager extends EventEmitter {
     this.opts = opts;
   }
 
-  create(kind: SessionKind, cwd: string, layout?: Layout): SessionInfo {
+  create(
+    kind: SessionKind,
+    cwd: string,
+    { layout, model, command, branch, worktree }: { layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string } = {},
+  ): SessionInfo {
     let ok = false;
     try {
       ok = statSync(cwd).isDirectory();
@@ -71,7 +77,11 @@ export class SessionManager extends EventEmitter {
     if (!ok) throw new Error(`La carpeta no existe: ${cwd}`);
     const id = randomUUID();
     const entry: Entry = {
-      info: { id, kind, cwd, status: 'iniciando', exitCode: null, ...(layout && { layout }) },
+      info: {
+        id, kind, cwd, status: 'iniciando', exitCode: null,
+        ...(layout && { layout }), ...(model && { model }), ...(command && { command }),
+        ...(branch && { branch }), ...(worktree && { worktree }),
+      },
       pty: null,
       buffer: new RingBuffer(200_000),
     };
@@ -84,7 +94,7 @@ export class SessionManager extends EventEmitter {
   resume(id: string): SessionInfo {
     const entry = this.sessions.get(id);
     if (!entry) throw new Error('Sesión desconocida');
-    if (entry.info.kind !== 'claude') throw new Error('Solo se pueden reanudar sesiones de Claude');
+    if (entry.info.kind !== 'claude' && entry.info.kind !== 'opencode') throw new Error('Solo se pueden reanudar sesiones de Claude u OpenCode');
     if (entry.pty) throw new Error('La sesión sigue abierta');
     if (entry.info.status !== 'cerrado') throw new Error('La sesión no está cerrada');
     entry.info.status = 'iniciando';
@@ -224,18 +234,18 @@ export class SessionManager extends EventEmitter {
   }
 
   private launch(entry: Entry, resuming: boolean): void {
-    const { id, kind, cwd } = entry.info;
-    const { spawn, hooksPath, mcpPath, port, token, claudeBin, shell } = this.opts;
+    const { id, kind, cwd, model, command } = entry.info;
+    const { spawn, hooksPath, mcpPath, port, token, claudeBin, opencodeBin, shell } = this.opts;
     const raw: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined) raw[k] = v;
     const env = process.env.CLAUDECODE ? cleanEnv(raw) : raw; // solo limpia si Colmena nació dentro de Claude
     env.COLMENA_PORT = String(port);
     env.COLMENA_TOKEN = token;
     env.COLMENA_SESSION = id;
-    const [file, args] =
-      kind === 'claude'
-        ? [claudeBin, [resuming ? '--resume' : '--session-id', resuming ? (entry.resumeId ?? id) : id, '--settings', hooksPath, '--mcp-config', mcpPath]]
-        : [shell, []];
+    const { file, args } = buildLaunch(kind, {
+      id, resuming, resumeId: entry.resumeId, model, command, hooksPath, mcpPath, shell,
+      bins: { claude: claudeBin, opencode: opencodeBin },
+    });
     const pty = spawn(file, args, { cwd, env, cols: 120, rows: 30 });
     entry.pty = pty;
     pty.onData((d) => {

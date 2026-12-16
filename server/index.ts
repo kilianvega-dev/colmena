@@ -8,6 +8,7 @@ import * as pty from 'node-pty';
 import { SessionManager } from './sessions.ts';
 import type { Spawn } from './sessions.ts';
 import { writeHooksFile, writeMcpFile } from './hooks.ts';
+import { detectAgents } from './agents.ts';
 import { loadState } from './store.ts';
 import { createServer } from './server.ts';
 
@@ -22,16 +23,21 @@ const stateFile = join(dataDir, 'state.json');
 const token = randomBytes(24).toString('hex');
 
 // node-pty en Windows no resuelve el PATH: hay que darle la ruta completa.
-function resolveOnPath(name: string): string {
+function resolveOnPath(name: string): string | null {
   try {
     const lines = execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', [name], { encoding: 'utf8' })
       .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const found = lines.find((l) => l.toLowerCase().endsWith('.exe')) ?? lines[0];
     if (found) return found;
   } catch { /* no está en el PATH */ }
-  console.error('No se encontró claude en el PATH. Instala Claude Code o define COLMENA_CLAUDE.');
-  return name;
+  return null;
 }
+
+const claudeBin = process.env.COLMENA_CLAUDE ?? resolveOnPath('claude');
+if (!claudeBin) console.error('No se encontró claude en el PATH. Instala Claude Code o define COLMENA_CLAUDE.');
+const desktopOpencode = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe');
+const opencodeBin = (process.env.LOCALAPPDATA && existsSync(desktopOpencode) ? desktopOpencode : null) ?? resolveOnPath('opencode');
+const agents = detectAgents({ claudeBin, opencodeBin });
 
 const spawn: Spawn = (file, args, { cwd, env, cols, rows }) =>
   pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows, useConpty: true });
@@ -45,7 +51,8 @@ const manager = new SessionManager({
   mcpPath,
   port,
   token,
-  claudeBin: process.env.COLMENA_CLAUDE ?? resolveOnPath('claude'),
+  claudeBin: claudeBin ?? 'claude',
+  opencodeBin,
   shell: process.platform === 'win32' ? 'powershell.exe' : (process.env.SHELL ?? 'sh'),
 });
 manager.restore(state.sessions);
@@ -63,6 +70,7 @@ try {
   recents: state.recents,
   order: state.order,
   memoryDir: join(dataDir, 'memoria'),
+  agents,
 });
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;
