@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** elegir agente (Claude Code, Gemini CLI, OpenCode, otro comando) y modelo por sesión, y aislar cada sesión en su propio git worktree para que varios agentes trabajen a la vez en el mismo repo.
+> **Actualización 2026-12-16:** Gemini queda fuera de la v0.6 (ver "Decisión tras la verificación" en el spec). En este plan se ignora todo lo de Gemini: su lanzamiento, sus eventos en `state.ts`, su detección y sus pruebas. `SessionKind` queda en `'claude' | 'opencode' | 'custom' | 'terminal'` y `detectAgents` recibe `{ claudeBin, opencodeBin }`. OpenCode: `opencode-cli.exe -s <id>` en la carpeta de la sesión, sin modelo. La Tarea 1 ya está hecha.
+
+**Goal:** elegir agente (Claude Code, OpenCode, otro comando) y modelo por sesión, y aislar cada sesión en su propio git worktree para que varios agentes trabajen a la vez en el mismo repo.
 
 **Architecture:**
 - Un registro de agentes en el servidor (`server/agents.ts`) arma el comando de cada uno.

@@ -71,6 +71,13 @@ Estas respuestas cambian el detalle de la implementación, no lo que se construy
 5. **OpenCode:** que `opencode-cli.exe` abra su interfaz de terminal en un pty y cuál es su opción de modelo.
 6. **Modelos que ofrece Gemini** con la cuenta de Kilian, para la lista corta.
 
+### Decisión tras la verificación (Kilian, 2026-12-16)
+
+**Gemini queda fuera de la v0.6.** Gemini CLI ya no funciona con cuentas personales, y Kilian usará su Google AI Pro en Antigravity, al lado de Colmena. Agentes de la v0.6: **Claude Code, OpenCode, Otro comando y Terminal**. Gemini se suma más adelante, con una llave de API, usando lo verificado abajo (`--session-id`, `--resume`, `-m`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`).
+
+- OpenCode se lanza como `opencode-cli.exe -s <id de la sesión de Colmena>`, en la carpeta de la sesión. "Reanudar" usa el mismo `-s <id>`, que continúa la sesión. **Sin selector de modelo**: se elige dentro de OpenCode.
+- Modelos de Claude en la lista corta: `opus`, `sonnet`, `haiku`, más el campo libre.
+
 ### Resultados de la verificación (2026-12-16)
 
 - **Gemini CLI 0.73.0 ya no funciona con la cuenta personal de Google** (`oauth_creds.json` presente). Responde: *"This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products"*. Solo sigue funcionando con una llave de API (Google AI Studio) o con un proyecto de Google Cloud. Por eso los hooks no se pudieron probar en vivo.
