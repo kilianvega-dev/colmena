@@ -6,7 +6,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { SessionManager } from './sessions.ts';
 import type { AgentInfo, ClientMessage, ServerMessage } from './protocol.ts';
-import { addWorktree, mainRepo, removeWorktree, repoRoot } from './worktree.ts';
+import { addWorktree, mainRepo, nextBranch, removeWorktree, repoRoot } from './worktree.ts';
 import { parseHookPayload } from './hooks.ts';
 import { isAllowedHost, isAllowedOrigin, sameToken } from './security.ts';
 import { addRecent, isLayout, saveState } from './store.ts';
@@ -119,8 +119,10 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
             if (iso) {
               const repo = await repoRoot(cwd);
               if (!repo) throw new Error('Esta carpeta no usa git');
-              dir = await addWorktree(repo, iso.branch);
-              extra = { branch: iso.branch, worktree: dir };
+              // rama vacía = la siguiente colmena/<agente>-<n> que git no tenga todavía
+              const branch = iso.branch?.trim() || await nextBranch(repo, kind);
+              dir = await addWorktree(repo, branch);
+              extra = { branch, worktree: dir };
             }
             try {
               manager.create(kind, dir, { layout, model, command, ...extra });

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, GitBranch } from 'lucide-react';
 import type { AgentInfo, ClientMessage, SessionInfo, SessionKind } from '../server/protocol.ts';
 import { AGENT_UI } from './agents-ui.ts';
-import { suggestBranch } from './branch.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -29,14 +28,13 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
   const [model, setModel] = useState('');
   const [command, setCommand] = useState('');
   const [isolateChoice, setIsolateChoice] = useState<boolean | null>(null); // null = lo decide Colmena
-  const [branchEdit, setBranchEdit] = useState<string | null>(null);
+  const [branch, setBranch] = useState(''); // vacío = el servidor elige la siguiente rama libre
   const initialCount = useRef(sessionCount);
 
   const agent = available.find((a) => a.kind === kind);
   // Si ya hay otra sesión en esa carpeta, se aísla por defecto para que no se pisen.
   const busy = cwd.trim() !== '' && sessions.some((s) => s.status !== 'cerrado' && samePath(s.cwd, cwd.trim()));
   const isolate = isolateChoice ?? busy;
-  const branch = branchEdit ?? suggestBranch(kind, sessions);
   const modelsId = useMemo(() => `modelos-${kind}`, [kind]);
 
   useEffect(() => {
@@ -81,7 +79,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
                   size="sm"
                   aria-pressed={kind === a.kind}
                   className={kind === a.kind ? 'ring-1 ring-ring/60' : 'text-muted-foreground'}
-                  onClick={() => { setKind(a.kind); setModel(''); setBranchEdit(null); }}
+                  onClick={() => { setKind(a.kind); setModel(''); }}
                 >
                   <Icon style={{ color }} aria-hidden />
                   {label}
@@ -132,7 +130,8 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
               {isolate && (
                 <input
                   value={branch}
-                  onChange={(e) => setBranchEdit(e.target.value)}
+                  onChange={(e) => setBranch(e.target.value)}
+                  placeholder={`colmena/${kind}-N (automática)`}
                   aria-label="Nombre de la rama"
                   className={`${field} font-mono`}
                 />

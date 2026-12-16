@@ -26,6 +26,7 @@ interface Entry {
   pty: PtyLike | null;
   buffer: RingBuffer;
   resumeId?: string; // último session_id que reportó Claude (cambia con /clear)
+  size?: { cols: number; rows: number }; // al reanudar, el panel no reenvía su tamaño si no cambió
 }
 
 interface Opts {
@@ -145,7 +146,10 @@ export class SessionManager extends EventEmitter {
   }
 
   resize(id: string, cols: number, rows: number): void {
-    this.sessions.get(id)?.pty?.resize(cols, rows);
+    const entry = this.sessions.get(id);
+    if (!entry) return;
+    entry.size = { cols, rows };
+    entry.pty?.resize(cols, rows);
   }
 
   close(id: string): void {
@@ -246,7 +250,7 @@ export class SessionManager extends EventEmitter {
       id, resuming, resumeId: entry.resumeId, model, command, hooksPath, mcpPath, shell,
       bins: { claude: claudeBin, opencode: opencodeBin },
     });
-    const pty = spawn(file, args, { cwd, env, cols: 120, rows: 30 });
+    const pty = spawn(file, args, { cwd, env, cols: entry.size?.cols ?? 120, rows: entry.size?.rows ?? 30 });
     entry.pty = pty;
     pty.onData((d) => {
       if (entry.pty !== pty) return;

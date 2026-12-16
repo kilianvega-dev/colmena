@@ -185,7 +185,7 @@ export function App() {
         <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
           <FluidOrb size={180} color="#F5A524" className="mb-2" aria-hidden />
           <p className="text-lg font-semibold">Abre tu primera sesión</p>
-          <p className="max-w-sm text-sm text-muted-foreground">Claude Code o una terminal, cada una en su panel. Colmena te avisa cuando alguna te espera.</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Claude Code, OpenCode o una terminal, cada una en su panel y, si quieres, en su propia rama. Colmena te avisa cuando alguna te espera.</p>
           <Button onClick={openDialog}><Plus /> Nueva sesión</Button>
           <p className="text-xs text-muted-foreground">o pulsa <Kbd>Alt</Kbd> + <Kbd>N</Kbd></p>
         </div>

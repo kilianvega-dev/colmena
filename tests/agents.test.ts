@@ -16,8 +16,8 @@ describe('buildLaunch', () => {
     const { args } = buildLaunch('claude', { ...ctx, resuming: true, resumeId: 'r' });
     expect(args).toEqual(expect.arrayContaining(['--resume', 'r']));
   });
-  it('opencode usa -s id', () => {
-    expect(buildLaunch('opencode', ctx)).toEqual({ file: 'opencode', args: ['-s', 'abc'] });
+  it('opencode usa -s con un id que empieza con ses', () => {
+    expect(buildLaunch('opencode', ctx)).toEqual({ file: 'opencode', args: ['-s', 'ses_abc'] });
   });
   it('opencode sin binario lanza', () => {
     expect(() => buildLaunch('opencode', { ...ctx, bins: { claude: 'claude', opencode: null } })).toThrow('OpenCode no está instalado');

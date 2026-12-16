@@ -334,6 +334,16 @@ test('create con isolate crea el worktree y la sesión corre ahí; el snapshot t
   expect((await a.waitFor((m) => m.type === 'snapshot' && m.sessions.length === 1)).recents[0]).toBe(repo);
 });
 
+test('isolate con rama vacía elige la siguiente que git no tiene', async () => {
+  const { srv } = await setup();
+  const repo = gitRepo();
+  execFileSync('git', ['branch', 'colmena/terminal-1'], { cwd: repo }); // rama que quedó de un panel quitado
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: '' } }));
+  expect((await a.waitFor((m) => m.type === 'session')).session.branch).toBe('colmena/terminal-2');
+});
+
 test('el snapshot trae los agentes recibidos', async () => {
   const { srv } = await setup();
   const a = await client(srv.port);

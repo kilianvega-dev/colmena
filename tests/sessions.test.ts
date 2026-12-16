@@ -313,11 +313,20 @@ test('resume de opencode cerrada lanza con -s id', () => {
   const o = m.create('opencode', tmp);
   ptys[0].emitExit({ exitCode: 0 });
   m.resume(o.id);
-  expect(calls[1]).toMatchObject({ file: 'oc.exe', args: ['-s', o.id] });
+  expect(calls[1]).toMatchObject({ file: 'oc.exe', args: ['-s', 'ses_' + o.id.replaceAll('-', '')] });
 });
 
 test('restore conserva model, command, branch y worktree', () => {
   const { m, tmp } = setup();
   m.restore([{ id: 'x', kind: 'claude', cwd: tmp, model: 'opus', branch: 'b', worktree: tmp }]);
   expect(m.list()[0]).toMatchObject({ model: 'opus', branch: 'b', worktree: tmp });
+});
+
+test('al reanudar, el proceso nuevo nace con el último tamaño del panel', () => {
+  const { m, calls, ptys, tmp } = setup();
+  const c = m.create('claude', tmp);
+  m.resize(c.id, 90, 40);
+  ptys[0].emitExit({ exitCode: 0 });
+  m.resume(c.id);
+  expect(calls[1].opts).toMatchObject({ cols: 90, rows: 40 });
 });

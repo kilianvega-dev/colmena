@@ -24,7 +24,8 @@ export function buildLaunch(kind: SessionKind, ctx: LaunchCtx): { file: string; 
     }
     case 'opencode':
       if (!ctx.bins.opencode) throw new Error('OpenCode no está instalado');
-      return { file: ctx.bins.opencode, args: ['-s', ctx.id] };
+      // OpenCode exige ids que empiecen con "ses"; el mismo id sirve para crear y para reanudar.
+      return { file: ctx.bins.opencode, args: ['-s', `ses_${ctx.id.replaceAll('-', '')}`] };
     case 'custom':
       if (!ctx.command?.trim()) throw new Error('Falta el comando');
       return { file: ctx.shell, args: ['-NoLogo', '-Command', ctx.command] };
