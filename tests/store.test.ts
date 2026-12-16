@@ -63,3 +63,17 @@ describe('layout guardado', () => {
     expect(s.sessions[1]).toEqual({ id: 'b', kind: 'terminal', cwd: 'C:\b' });
   });
 });
+
+describe('campos multiagente', () => {
+  it('un estado viejo carga; opencode con branch se conserva; kind desconocido se descarta; campos no texto se limpian', async () => {
+    const f = await tmp();
+    await saveState(f, { sessions: [], order: [], recents: [] });
+    const old = { id: 'a', kind: 'claude', cwd: 'C:\\a' };
+    const oc = { id: 'b', kind: 'opencode', cwd: 'C:\\b', branch: 'colmena/opencode-1', worktree: 'C:\\w', model: 'm', command: 'x' };
+    await writeFile(f, JSON.stringify({
+      sessions: [old, oc, { id: 'c', kind: 'gemini', cwd: 'C:\\c' }, { id: 'd', kind: 'custom', cwd: 'C:\\d', branch: 5 }],
+      order: [], recents: [],
+    }));
+    expect((await loadState(f)).sessions).toEqual([old, oc, { id: 'd', kind: 'custom', cwd: 'C:\\d' }]);
+  });
+});

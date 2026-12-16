@@ -24,6 +24,19 @@ Con dos o tres sesiones de Claude abiertas en terminales distintas es fácil per
 
 ![El lienzo con cuatro terminales acomodadas libremente sobre un fondo de panal](docs/lienzo.jpg)
 
+## Varios agentes en el mismo proyecto
+
+Cada panel puede ser **Claude Code**, **OpenCode**, **otro comando** (por ejemplo `copilot`) o una **terminal**. Colmena muestra solo los agentes que tienes instalados, y a Claude le puedes elegir el modelo (`opus`, `sonnet`, `haiku` o el que escribas).
+
+Para que dos agentes trabajen a la vez en el mismo repo sin pisarse, marca **Aislar en su propia rama**:
+
+- Colmena crea un *git worktree*: una copia de trabajo aparte en `<repo>-colmena\<rama>`, en la rama `colmena/<agente>-<n>`, que sale de donde está tu repo ahora. También puedes escribir el nombre de la rama.
+- La casilla se marca sola si ya hay otra sesión abierta en esa carpeta.
+- La cabecera de cada panel muestra el ícono y el color del agente, su modelo y su rama.
+- Al quitar un panel aislado eliges **Conservar carpeta** o **Borrar carpeta**. Si la carpeta tiene cambios sin guardar, no se borra. La rama se conserva siempre, así que el trabajo queda en git para revisarlo o unirlo.
+
+El estado en vivo (`trabajando`, `esperando`…) llega por los hooks de Claude Code. Los demás agentes se ven como `abierta` o `cerrada`. OpenCode se reanuda en su misma conversación. Idea tomada de [Orca](https://orca.dev) y adaptada a Colmena.
+
 ## Requisitos
 
 - Windows 10 u 11 (Mac y Linux aún no están probados).
@@ -36,7 +49,7 @@ Con dos o tres sesiones de Claude abiertas en terminales distintas es fácil per
 npx claude-colmena
 ```
 
-Abre http://127.0.0.1:4777. Con **Nueva sesión** eliges Claude o Terminal y una carpeta, ya sea de las recientes o pegando la ruta. El puerto se cambia con la variable `COLMENA_PORT`.
+Abre http://127.0.0.1:4777. Con **Nueva sesión** eliges el agente y una carpeta, ya sea de las recientes o pegando la ruta. El puerto se cambia con la variable `COLMENA_PORT`.
 
 ## Cómo funciona
 

@@ -10,17 +10,24 @@ export interface SavedState {
 
 const empty = (): SavedState => ({ sessions: [], order: [], recents: [] });
 
+const KINDS = new Set(['claude', 'opencode', 'custom', 'terminal']);
+const OPTIONAL_TEXT = ['model', 'command', 'branch', 'worktree'] as const;
 const isStr = (x: unknown): x is string => typeof x === 'string';
 // Un archivo editado a mano no debe tumbar el arranque: se descartan solo las entradas inválidas.
 const validSession = (s: any): s is SavedState['sessions'][number] =>
-  !!s && isStr(s.id) && isStr(s.cwd) && (s.kind === 'claude' || s.kind === 'terminal')
+  !!s && isStr(s.id) && isStr(s.cwd) && KINDS.has(s.kind)
   && (s.name === undefined || isStr(s.name)) && (s.resumeId === undefined || isStr(s.resumeId));
 
 export const isLayout = (l: any): l is Layout =>
   !!l && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number' && Number.isFinite(l[k]));
 
 // Un layout roto se descarta solo a él: la sesión se conserva y vuelve a ubicarse en el lienzo.
-const withValidLayout = ({ layout, ...s }: SavedState['sessions'][number]) => (isLayout(layout) ? { ...s, layout } : s);
+// Lo mismo con model/command/branch/worktree: si no son texto se descarta solo ese campo.
+const clean = ({ layout, ...s }: SavedState['sessions'][number]) => {
+  const out: SavedState['sessions'][number] = isLayout(layout) ? { ...s, layout } : s;
+  for (const k of OPTIONAL_TEXT) if (out[k] !== undefined && !isStr(out[k])) delete out[k];
+  return out;
+};
 
 export async function loadState(file: string): Promise<SavedState> {
   let raw: string;
@@ -32,7 +39,7 @@ export async function loadState(file: string): Promise<SavedState> {
   try {
     const s = JSON.parse(raw);
     if (Array.isArray(s?.sessions) && Array.isArray(s.order) && Array.isArray(s.recents)) {
-      return { sessions: s.sessions.filter(validSession).map(withValidLayout), order: s.order.filter(isStr), recents: s.recents.filter(isStr) };
+      return { sessions: s.sessions.filter(validSession).map(clean), order: s.order.filter(isStr), recents: s.recents.filter(isStr) };
     }
   } catch {}
   await copyFile(file, file + '.bak');
