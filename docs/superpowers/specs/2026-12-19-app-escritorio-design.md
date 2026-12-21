@@ -61,6 +61,20 @@ Fuentes: [Overdrive](https://github.com/on-overdrive/overdrive) (MIT, app Go + W
 6. **Plantillas de tarea** (hilo: Orca trae plantillas para resúmenes de correo, notas de reunión). Prompts guardados por proyecto para arrancar una sesión con un clic. Pequeño y opcional.
 7. **Lección para la memoria compartida** (hilo, sobre MausBot): los cambios de un bot a su propia memoria se aplicaban sin aprobación. En Colmena, una nota nueva en reglas **generales** debería quedar pendiente hasta que Kilian la apruebe en el botón «Memoria»; las notas de carpeta pueden seguir directas.
 
+### Segunda tanda (2026-12-20): tokens, contexto y avisos
+
+Fuentes: tres hilos de r/OrcaADE que Kilian pegó como texto (Reddit está bloqueado para la extensión del navegador): OpenBar (wrr-studio/OpenBar), orca-bot-metrics y orca-bot-factory (ngoclinh93qt), orca-telegram-bridge (drecchia) y orca-context-intelligence (souhhcong). No se abrió ni instaló ninguno; se toma lo que cuentan sus autores y usuarios.
+
+8. **Desglose de tokens, no solo el total** (orca-bot-metrics y context-intelligence). El dato que más pesa del hilo: un usuario gastaba el **48 %** de sus tokens releyendo el contexto de inicio, y otro tenía la **salida de terminal** en primer lugar (31 %). Versión Colmena: la parte "Tokens" (Partes nuevas, 3) se vuelve **"Tokens y contexto"**: por sesión, cuánto se fue en contexto de inicio, salida de comandos, lecturas de archivos y respuestas del modelo; los 5 resultados de herramienta más grandes; y el porcentaje de caché aprovechada. Todo leído de los JSONL locales, **sin llamar a ningún modelo**. Esto pasa antes que las demás ideas: es lo que explica por qué se acaba el cupo.
+9. **Reanudar en frío cuesta caro** (hilo de métricas). Después de una pausa larga la caché ya venció y reanudar obliga a escribir todo el contexto de nuevo. Colmena marca la sesión "fría" si lleva más de 1 h quieta y, al reanudarla, ofrece "Empezar limpia con resumen" (la idea 1, pasar a otro agente, pero al mismo agente) en lugar de `--resume`.
+10. **Dieta de tokens por sesión** (orca-bot-factory). Colmena ya le pasa a Claude un archivo `--settings` propio por sesión (`server/agents.ts`), así que puede ofrecer un interruptor "Sesión liviana" que limite la salida de comandos que entra al contexto y use un modelo más barato para subagentes. **Verificar los nombres exactos de las variables en la documentación de Claude Code antes de usarlas**; no copiarlas del hilo. Nunca tocar `~/.claude/settings.json` (anti-objetivo).
+11. **Menos sesiones, no más** (comentario de decairn). Cada sesión extra paga su propio contexto de inicio; un bot por cada paso salía más caro que uno solo. Colmena no debe empujar a abrir sesiones de más, y **nada en segundo plano debe llamar a un modelo** (a otro usuario le comía tokens una revisión periódica que venía encendida).
+12. **Silenciar el aviso si ya estás mirando ese panel** (OpenBar). El sonido de "esperando" no suena si el panel de esa sesión está enfocado y la ventana al frente. Pequeño y fácil.
+13. **Responder sin cambiar de panel** (OpenBar). En la app de escritorio, una barra compacta siempre visible con las sesiones que esperan y su pregunta; lo que se escribe ahí va solo a esa terminal. Más adelante, no ahora.
+14. **Hablar con Colmena desde el celular por Telegram** (telegram-bridge). Encaja con la meta de usarla en el celular, pero **es control remoto de terminales**: solo con lista de usuarios permitidos, aprobación de cada orden peligrosa, registro de quién hizo qué sin guardar el texto, y el token del bot en el administrador de credenciales de Windows. Para mucho después, y con su propio diseño.
+
+**Para Kilian, fuera de Colmena:** la lección del 48 % aplica a su propio `~/.claude`: cada sesión arranca cargando los hooks de inicio (Superpowers, Ponytail), la lista de cientos de skills y varios plugins. Vale la pena medirlo una vez con la idea 8 y recortar lo que no use.
+
 **Sobre el envoltorio:** Overdrive pesa 9 MB porque es Go + Wails sin Chromium. Para Colmena no aplica sin reescribir el servidor (Node + `node-pty`), así que **se mantiene Electron**; Wails/Tauri solo si algún día el servidor deja de ser Node.
 
 **No se toma:** el "cuidado" automático de PRs que hace rebase y push solo (choca con la regla de Kilian de revisar antes de subir, y con el Auto-fix de la app de Claude), Jira/Linear, SSH, ni instalar con `irm … | iex`.
@@ -78,7 +92,7 @@ Fuentes: [Overdrive](https://github.com/on-overdrive/overdrive) (MIT, app Go + W
 - Tokens: ¿te basta "gastado por sesión/día", o quieres además un aviso al pasar cierto número?
 - ¿La app debe seguir publicándose en npm, o ahora se distribuye como instalador `.exe`?
 - ¿Se queda la cuadrícula/lienzo, o la barra lateral la reemplaza?
-- De las "Ideas apropiadas", ¿cuáles entran y en qué orden? Propuesta: 1 (pasar a otro agente) justo después de los tokens, luego 5 y 4; 2, 3, 6 y 7 para después.
+- De las "Ideas apropiadas", ¿cuáles entran y en qué orden? Propuesta (actualizada con la segunda tanda): 8 (desglose de tokens) en lugar de los tokens simples, luego 1 y 9 juntas (pasar a otro agente / empezar limpia), después 12, 5 y 4; 10, 2, 3, 6, 7 y 13 para después; 14 solo con diseño propio.
 
 ## Para quien construya
 
