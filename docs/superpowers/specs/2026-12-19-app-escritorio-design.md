@@ -49,6 +49,22 @@ Envoltorio de escritorio (decisión mía, a confirmar): **Electron**. El servido
    - "Lo que queda del plan": a lo sumo una estimación marcada como tal, o nada.
 4. **Agente `agy`**: según la investigación del 2026-12-16 (memoria `agentes-investigacion`): `--model`, `--conversation <id>`, hooks en `.agents/hooks.json` dentro del worktree (y en `.git/info/exclude`), nunca en `~/.gemini/config/hooks.json`.
 
+## Ideas apropiadas (2026-12-20, sin aprobar)
+
+Fuentes: [Overdrive](https://github.com/on-overdrive/overdrive) (MIT, app Go + Wails que corre varios agentes de terminal, cada uno en su worktree; v0.29.0) y un hilo de r/OrcaADE sobre usar Orca para trabajo que no es código. Solo se leyó el README, el historial y las versiones de Overdrive; no se instaló ni se copió código. Lo que se toma es la idea, rehecha para Colmena:
+
+1. **Pasar la sesión a otro agente cuando se acaba el cupo** (Overdrive). Es el que más encaja: Kilian se queda corto de cupo semanal y quiere `agy` junto a Claude. Versión Colmena: botón "Pasar a…" en la cabecera del panel → abre el otro agente **en el mismo worktree** con un resumen de entrada (notas de la sesión + lo último de la conversación + `git diff --stat`), y la sesión anterior queda cerrada pero reanudable. Se apoya en los tokens por sesión (Partes nuevas, 3): mostrar "a este ritmo llegas al límite en ~X h" **solo como estimación marcada**, nunca como dato oficial (sigue el no objetivo).
+2. **Revisión cruzada entre agentes** (pedido del hilo: "que Claude revise lo que hizo el otro y al revés"). Botón "Que lo revise…" → abre otro agente en solo lectura sobre el diff de esa rama y deja sus comentarios en un panel. No toca archivos.
+3. **Comentarios sobre el diff, devueltos de una vez** (Overdrive). Ver el diff de la rama de la sesión, comentar líneas y mandar todos los comentarios juntos al agente como un solo mensaje. Más adelante: descartar por archivo.
+4. **Al crear el worktree, copiar los archivos ignorados que hacen falta y correr la preparación** (Overdrive). Lista por proyecto de qué copiar (`.env`, `.env.local`) y un comando opcional (`npm install`). Copiar, nunca leer ni mostrar el contenido del `.env`.
+5. **Carpetas sin git como proyecto de primera clase** (hilo: bóvedas de Obsidian, carpetas de notas). La barra lateral acepta cualquier carpeta; sin git simplemente no se ofrece "Aislar en su propia rama".
+6. **Plantillas de tarea** (hilo: Orca trae plantillas para resúmenes de correo, notas de reunión). Prompts guardados por proyecto para arrancar una sesión con un clic. Pequeño y opcional.
+7. **Lección para la memoria compartida** (hilo, sobre MausBot): los cambios de un bot a su propia memoria se aplicaban sin aprobación. En Colmena, una nota nueva en reglas **generales** debería quedar pendiente hasta que Kilian la apruebe en el botón «Memoria»; las notas de carpeta pueden seguir directas.
+
+**Sobre el envoltorio:** Overdrive pesa 9 MB porque es Go + Wails sin Chromium. Para Colmena no aplica sin reescribir el servidor (Node + `node-pty`), así que **se mantiene Electron**; Wails/Tauri solo si algún día el servidor deja de ser Node.
+
+**No se toma:** el "cuidado" automático de PRs que hace rebase y push solo (choca con la regla de Kilian de revisar antes de subir, y con el Auto-fix de la app de Claude), Jira/Linear, SSH, ni instalar con `irm … | iex`.
+
 ## Orden sugerido (cada paso entregable por sí solo)
 
 1. `agy` como agente (lo que más valor da y ya está investigado).
@@ -62,6 +78,7 @@ Envoltorio de escritorio (decisión mía, a confirmar): **Electron**. El servido
 - Tokens: ¿te basta "gastado por sesión/día", o quieres además un aviso al pasar cierto número?
 - ¿La app debe seguir publicándose en npm, o ahora se distribuye como instalador `.exe`?
 - ¿Se queda la cuadrícula/lienzo, o la barra lateral la reemplaza?
+- De las "Ideas apropiadas", ¿cuáles entran y en qué orden? Propuesta: 1 (pasar a otro agente) justo después de los tokens, luego 5 y 4; 2, 3, 6 y 7 para después.
 
 ## Para quien construya
 
