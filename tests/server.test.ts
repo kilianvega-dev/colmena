@@ -30,7 +30,7 @@ async function setup() {
     ptys.push(p);
     return p;
   };
-  const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', opencodeBin: null, shell: 'sh' });
+  const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 'sh' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-srv-'));
   const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
   cleanups.push(srv.close);
@@ -121,7 +121,7 @@ test('create con carpeta inexistente: error solo a ese cliente', async () => {
 
 test('el orden guardado se respeta, filtra fantasmas y añade faltantes', async () => {
   const { manager, tmp } = await setup();
-  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
+  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
   m2.restore([{ id: 'A', kind: 'terminal', cwd: tmp }, { id: 'B', kind: 'terminal', cwd: tmp }, { id: 'C', kind: 'terminal', cwd: tmp }]);
   const srv = await createServer({ manager: m2, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 'o.json'), recents: [], order: ['B', 'A', 'ghost'], agents: [] });
   cleanups.push(srv.close);
@@ -216,7 +216,7 @@ test('los estáticos no dejan salir de su carpeta (path traversal)', async () =>
   mkdirSync(site);
   writeFileSync(join(site, 'index.html'), '<p>colmena</p>');
   writeFileSync(join(root, 'secreto.txt'), 'NO-DEBE-SALIR');
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
   const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, memoryDir: join(root, 'mem'), stateFile: join(root, 's.json'), recents: [], agents: [] });
   cleanups.push(srv.close);
   expect((await get(srv.port, '/')).body).toContain('colmena');
@@ -230,7 +230,7 @@ test('el origen de Vite solo se acepta en modo desarrollo', async () => {
   const { srv } = await setup();
   await expect(client(srv.port, 'http://localhost:5173')).rejects.toThrow();
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-dev-'));
-  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, shell: 's' });
+  const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
   const dev = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, devPort: 5173, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
   cleanups.push(dev.close);
   const c = await client(dev.port, 'http://localhost:5173');

@@ -3,6 +3,7 @@ import type { SessionStatus } from './protocol.ts';
 const porEvento = new Map<string, SessionStatus>([
   ['SessionStart', 'iniciando'],
   ['UserPromptSubmit', 'trabajando'],
+  ['PreInvocation', 'trabajando'], // agy: antes de cada llamada al modelo
   ['PreToolUse', 'trabajando'],
   ['Notification', 'esperando'],
   ['Stop', 'terminado'],

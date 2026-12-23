@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { SessionManager } from './sessions.ts';
+import { SESSION_KINDS } from './protocol.ts';
 import type { AgentInfo, ClientMessage, ServerMessage } from './protocol.ts';
 import { addWorktree, mainRepo, nextBranch, removeWorktree, repoRoot } from './worktree.ts';
 import { parseHookPayload } from './hooks.ts';
@@ -107,9 +108,8 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
       switch (msg.type) {
         case 'create': {
           const text = (x: unknown) => x === undefined || typeof x === 'string';
-          const kinds = ['claude', 'opencode', 'custom', 'terminal'];
           const iso = msg.isolate;
-          if (!kinds.includes(msg.kind) || typeof msg.cwd !== 'string' || !text(msg.model) || !text(msg.command)
+          if (!SESSION_KINDS.includes(msg.kind) || typeof msg.cwd !== 'string' || !text(msg.model) || !text(msg.command)
             || (iso !== undefined && (typeof iso !== 'object' || iso === null || !text(iso.branch)))) throw new Error('Solicitud no válida');
           if (msg.layout !== undefined && !isLayout(msg.layout)) throw new Error('Solicitud no válida');
           const { kind, cwd, layout, model, command } = msg;

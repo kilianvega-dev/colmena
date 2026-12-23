@@ -3,7 +3,7 @@ import { buildLaunch, detectAgents } from '../server/agents.ts';
 
 const ctx = {
   id: 'abc', resuming: false, hooksPath: 'H', mcpPath: 'M', shell: 'pwsh',
-  bins: { claude: 'claude', opencode: 'opencode' as string | null },
+  bins: { claude: 'claude', opencode: 'opencode' as string | null, agy: 'agy.exe' as string | null }, agyDir: 'D',
 };
 
 describe('buildLaunch', () => {
@@ -19,8 +19,20 @@ describe('buildLaunch', () => {
   it('opencode usa -s con un id que empieza con ses', () => {
     expect(buildLaunch('opencode', ctx)).toEqual({ file: 'opencode', args: ['-s', 'ses_abc'] });
   });
+  it('agy corre sin servidor compartido y con la carpeta de hooks de Colmena', () => {
+    expect(buildLaunch('agy', { ...ctx, model: 'gemini-helium-high' })).toEqual({
+      file: 'agy.exe', args: ['--no-server', '--add-dir', 'D', '--model', 'gemini-helium-high'],
+    });
+  });
+  it('agy reanuda por el id de conversación que llegó en los hooks; sin id empieza de nuevo', () => {
+    expect(buildLaunch('agy', { ...ctx, resuming: true, resumeId: 'c1' }).args).toEqual(['--no-server', '--add-dir', 'D', '--conversation', 'c1']);
+    expect(buildLaunch('agy', { ...ctx, resuming: true }).args).toEqual(['--no-server', '--add-dir', 'D']);
+  });
+  it('agy sin binario lanza', () => {
+    expect(() => buildLaunch('agy', { ...ctx, bins: { claude: 'claude', opencode: null, agy: null } })).toThrow('no está instalado');
+  });
   it('opencode sin binario lanza', () => {
-    expect(() => buildLaunch('opencode', { ...ctx, bins: { claude: 'claude', opencode: null } })).toThrow('OpenCode no está instalado');
+    expect(() => buildLaunch('opencode', { ...ctx, bins: { claude: 'claude', opencode: null, agy: null } })).toThrow('OpenCode no está instalado');
   });
   it('custom corre el comando en el shell', () => {
     expect(buildLaunch('custom', { ...ctx, command: 'copilot' })).toEqual({ file: 'pwsh', args: ['-NoLogo', '-Command', 'copilot'] });
@@ -35,7 +47,7 @@ describe('buildLaunch', () => {
 
 describe('detectAgents', () => {
   it('claude ausente no disponible; custom y terminal siempre', () => {
-    const a = detectAgents({ claudeBin: null, opencodeBin: 'x' });
+    const a = detectAgents({ claudeBin: null, opencodeBin: 'x', agyBin: null });
     const get = (k: string) => a.find((x) => x.kind === k)!;
     expect(get('claude').available).toBe(false);
     expect(get('opencode').available).toBe(true);
