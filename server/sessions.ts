@@ -37,6 +37,8 @@ interface Opts {
   token: string;
   claudeBin: string;
   opencodeBin: string | null;
+  agyBin: string | null;
+  agyDir: string;
   shell: string;
 }
 
@@ -95,7 +97,7 @@ export class SessionManager extends EventEmitter {
   resume(id: string): SessionInfo {
     const entry = this.sessions.get(id);
     if (!entry) throw new Error('Sesión desconocida');
-    if (entry.info.kind !== 'claude' && entry.info.kind !== 'opencode') throw new Error('Solo se pueden reanudar sesiones de Claude u OpenCode');
+    if (!['claude', 'agy', 'opencode'].includes(entry.info.kind)) throw new Error('Solo se pueden reanudar sesiones de Claude, Antigravity u OpenCode');
     if (entry.pty) throw new Error('La sesión sigue abierta');
     if (entry.info.status !== 'cerrado') throw new Error('La sesión no está cerrada');
     entry.info.status = 'iniciando';
@@ -239,7 +241,7 @@ export class SessionManager extends EventEmitter {
 
   private launch(entry: Entry, resuming: boolean): void {
     const { id, kind, cwd, model, command } = entry.info;
-    const { spawn, hooksPath, mcpPath, port, token, claudeBin, opencodeBin, shell } = this.opts;
+    const { spawn, hooksPath, mcpPath, port, token, claudeBin, opencodeBin, agyBin, agyDir, shell } = this.opts;
     const raw: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined) raw[k] = v;
     const env = process.env.CLAUDECODE ? cleanEnv(raw) : raw; // solo limpia si Colmena nació dentro de Claude
@@ -247,8 +249,8 @@ export class SessionManager extends EventEmitter {
     env.COLMENA_TOKEN = token;
     env.COLMENA_SESSION = id;
     const { file, args } = buildLaunch(kind, {
-      id, resuming, resumeId: entry.resumeId, model, command, hooksPath, mcpPath, shell,
-      bins: { claude: claudeBin, opencode: opencodeBin },
+      id, resuming, resumeId: entry.resumeId, model, command, hooksPath, mcpPath, agyDir, shell,
+      bins: { claude: claudeBin, opencode: opencodeBin, agy: agyBin },
     });
     const pty = spawn(file, args, { cwd, env, cols: entry.size?.cols ?? 120, rows: entry.size?.rows ?? 30 });
     entry.pty = pty;

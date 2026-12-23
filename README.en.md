@@ -29,7 +29,7 @@ With two or three Claude sessions open in different terminals, it's easy to lose
 
 ## Several agents on the same project
 
-Each panel can be **Claude Code**, **OpenCode**, **another command** (for example `copilot`) or a **terminal**. Colmena only lists the agents you have installed, and for Claude you can pick the model (`opus`, `sonnet`, `haiku` or any you type).
+Each panel can be **Claude Code**, **Antigravity CLI** (`agy`, to use Gemini with your Google account), **OpenCode**, **another command** (for example `copilot`) or a **terminal**. Colmena only lists the agents you have installed, and for Claude and Antigravity you can pick a model from the list or type another.
 
 To let two agents work on the same repo at once without stepping on each other, tick **Aislar en su propia rama** (isolate on its own branch):
 
@@ -38,7 +38,7 @@ To let two agents work on the same repo at once without stepping on each other, 
 - Each panel header shows the agent's icon and color, its model and its branch.
 - When you remove an isolated panel you choose **Conservar carpeta** (keep folder) or **Borrar carpeta** (delete folder). A folder with uncommitted changes is never deleted, and the branch is always kept, so the work stays in git to review or merge.
 
-Live status (working, waiting…) comes from Claude Code's hooks; other agents show as open or closed. OpenCode resumes into the same conversation. The idea comes from [Orca](https://orca.dev), adapted for Colmena.
+Live status (working, waiting…) comes from Claude Code's and Antigravity CLI's hooks. Antigravity's live in `%APPDATA%\colmena\agy\`, without touching `~/.gemini` or your repo; it doesn't report permission prompts, so at that point it still shows as working. Other agents show as open or closed. Antigravity and OpenCode resume into the same conversation. The idea comes from [Orca](https://orca.dev), adapted for Colmena.
 
 ## Requirements
 
