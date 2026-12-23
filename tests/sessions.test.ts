@@ -23,7 +23,7 @@ function setup() {
     ptys.push(p);
     return p;
   };
-  const m = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', opencodeBin: null, shell: 'powershell.exe' });
+  const m = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1234, token: 'tok', claudeBin: 'claude.exe', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 'powershell.exe' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-'));
   return { m, calls, ptys, tmp };
 }
@@ -121,7 +121,7 @@ function throwingSetup(tmp: string, state: { fail: boolean; killFails?: boolean 
       },
     };
   };
-  return new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1, token: 't', claudeBin: 'c', opencodeBin: null, shell: 's' });
+  return new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 1, token: 't', claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
 }
 
 test('create con spawn que lanza no deja sesión fantasma', () => {

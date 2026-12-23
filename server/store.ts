@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { SESSION_KINDS } from './protocol.ts';
 import type { Layout, SessionInfo } from './protocol.ts';
 
 export interface SavedState {
@@ -10,12 +11,11 @@ export interface SavedState {
 
 const empty = (): SavedState => ({ sessions: [], order: [], recents: [] });
 
-const KINDS = new Set(['claude', 'opencode', 'custom', 'terminal']);
 const OPTIONAL_TEXT = ['model', 'command', 'branch', 'worktree'] as const;
 const isStr = (x: unknown): x is string => typeof x === 'string';
 // Un archivo editado a mano no debe tumbar el arranque: se descartan solo las entradas inválidas.
 const validSession = (s: any): s is SavedState['sessions'][number] =>
-  !!s && isStr(s.id) && isStr(s.cwd) && KINDS.has(s.kind)
+  !!s && isStr(s.id) && isStr(s.cwd) && SESSION_KINDS.includes(s.kind)
   && (s.name === undefined || isStr(s.name)) && (s.resumeId === undefined || isStr(s.resumeId));
 
 export const isLayout = (l: any): l is Layout =>

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { HOOK_EVENTS, parseHookPayload, writeHooksFile } from '../server/hooks.ts';
+import { HOOK_EVENTS, parseHookPayload, writeAgyDir, writeHooksFile } from '../server/hooks.ts';
 
 const relay = fileURLToPath(new URL('../server/hook-relay.cjs', import.meta.url));
 
@@ -39,7 +39,27 @@ describe('writeHooksFile', () => {
   });
 });
 
+describe('writeAgyDir', () => {
+  it('deja los hooks de agy en una carpeta propia; solo los de herramientas llevan matcher', async () => {
+    const agy = await writeAgyDir(await mkdtemp(join(tmpdir(), 'colmena-')));
+    const { colmena } = JSON.parse(await readFile(join(agy, '.agents', 'hooks.json'), 'utf8'));
+    expect(colmena.Stop[0].command).toMatch(/^node ".*hook-relay\.cjs"$/);
+    expect(colmena.PreToolUse[0]).toMatchObject({ matcher: '', hooks: [{ type: 'command' }] });
+  });
+});
+
 describe('parseHookPayload', () => {
+  it('entiende los nombres de Antigravity CLI', () => {
+    const p = (o: object) => parseHookPayload({ conversationId: 'c', rootConversationId: 'c', ...o });
+    expect(p({ hookEventName: 'PreInvocation' })).toEqual({ sessionId: 'c', event: 'PreInvocation' });
+    expect(p({ hookEventName: 'PreToolUse', toolCall: { name: 'ask_question' } })?.event).toBe('Notification');
+    expect(p({ hookEventName: 'PreToolUse', toolCall: { name: 'read_file' } })?.event).toBe('PreToolUse');
+    expect(p({})).toBeNull();
+  });
+  it('un subagente de agy que termina no da por terminado el panel, y se guarda la conversación raíz', () => {
+    expect(parseHookPayload({ conversationId: 'hijo', rootConversationId: 'c', hookEventName: 'Stop' }))
+      .toEqual({ sessionId: 'c', event: 'SubagentStop' });
+  });
   it('lee session_id y hook_event_name', () => {
     expect(parseHookPayload({ session_id: 'a', hook_event_name: 'Stop' })).toEqual({
       sessionId: 'a',

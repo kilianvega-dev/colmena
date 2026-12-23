@@ -1,4 +1,5 @@
-export type SessionKind = 'claude' | 'opencode' | 'custom' | 'terminal';
+export const SESSION_KINDS = ['claude', 'agy', 'opencode', 'custom', 'terminal'] as const;
+export type SessionKind = (typeof SESSION_KINDS)[number];
 export interface AgentInfo { kind: SessionKind; label: string; available: boolean; live: boolean; models: string[] }
 export type SessionStatus = 'iniciando' | 'trabajando' | 'esperando' | 'terminado' | 'cerrado';
 export interface Layout { x: number; y: number; w: number; h: number } // posición y tamaño en el lienzo

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import * as pty from 'node-pty';
 import { SessionManager } from './sessions.ts';
 import type { Spawn } from './sessions.ts';
-import { writeHooksFile, writeMcpFile } from './hooks.ts';
+import { writeAgyDir, writeHooksFile, writeMcpFile } from './hooks.ts';
 import { detectAgents } from './agents.ts';
 import { loadState } from './store.ts';
 import { createServer } from './server.ts';
@@ -37,13 +37,15 @@ const claudeBin = process.env.COLMENA_CLAUDE ?? resolveOnPath('claude');
 if (!claudeBin) console.error('No se encontró claude en el PATH. Instala Claude Code o define COLMENA_CLAUDE.');
 const desktopOpencode = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe');
 const opencodeBin = (process.env.LOCALAPPDATA && existsSync(desktopOpencode) ? desktopOpencode : null) ?? resolveOnPath('opencode');
-const agents = detectAgents({ claudeBin, opencodeBin });
+const agyBin = resolveOnPath('agy');
+const agents = detectAgents({ claudeBin, opencodeBin, agyBin });
 
 const spawn: Spawn = (file, args, { cwd, env, cols, rows }) =>
   pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows, useConpty: true });
 
 const hooksPath = await writeHooksFile(dataDir);
 const mcpPath = await writeMcpFile(dataDir);
+const agyDir = await writeAgyDir(dataDir);
 const state = await loadState(stateFile);
 const manager = new SessionManager({
   spawn,
@@ -53,6 +55,8 @@ const manager = new SessionManager({
   token,
   claudeBin: claudeBin ?? 'claude',
   opencodeBin,
+  agyBin,
+  agyDir,
   shell: process.platform === 'win32' ? 'powershell.exe' : (process.env.SHELL ?? 'sh'),
 });
 manager.restore(state.sessions);

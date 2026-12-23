@@ -50,7 +50,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
       type: 'create',
       kind,
       cwd: path.trim(),
-      ...(model.trim() && kind === 'claude' && { model: model.trim() }),
+      ...(model.trim() && !!agent?.models.length && { model: model.trim() }),
       ...(kind === 'custom' && { command: command.trim() }),
       ...(isolate && { isolate: { branch: branch.trim() } }),
     });
@@ -63,7 +63,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
         // Radix enfoca el primer control (un agente); la ruta es lo que se escribe primero.
         onOpenAutoFocus={(e) => { e.preventDefault(); input.current?.focus(); }}
       >
-        <form onSubmit={(e) => { e.preventDefault(); submit(cwd); }} className="flex flex-col gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); submit(cwd); }} className="flex min-w-0 flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Nueva sesión</DialogTitle>
             <DialogDescription>Elige el agente, la carpeta y, si quieres, una rama propia.</DialogDescription>
@@ -95,17 +95,17 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
             aria-label="Ruta de la carpeta"
             className={field}
           />
-          {kind === 'claude' && (
+          {!!agent?.models.length && (
             <>
               <input
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 list={modelsId}
-                placeholder="Modelo (opcional): opus, sonnet, haiku…"
+                placeholder={`Modelo (opcional): ${agent.models.slice(0, 3).join(', ')}…`}
                 aria-label="Modelo"
                 className={field}
               />
-              <datalist id={modelsId}>{agent?.models.map((m) => <option key={m} value={m} />)}</datalist>
+              <datalist id={modelsId}>{agent.models.map((m) => <option key={m} value={m} />)}</datalist>
             </>
           )}
           {kind === 'custom' && (

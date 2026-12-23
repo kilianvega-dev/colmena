@@ -178,7 +178,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
           </span>
         )}
         <span className="flex-1" />
-        {status === 'cerrado' && (kind === 'claude' || kind === 'opencode') && (
+        {status === 'cerrado' && (kind === 'claude' || kind === 'agy' || kind === 'opencode') && (
           <IconAction label="Reanudar" onClick={() => send({ type: 'resume', id })}><Play /></IconAction>
         )}
         {status === 'cerrado' && kind === 'terminal' && (
