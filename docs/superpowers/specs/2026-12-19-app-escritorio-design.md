@@ -1,6 +1,30 @@
-# Colmena como app de escritorio — diseño (borrador)
+# Colmena como app de escritorio — diseño
 
-Estado: **borrador, sin aprobar.** Kilian pidió dejarlo estructurado y empezar solo cuando dé el visto bueno (2026-12-19, corto de cupo semanal). Antes de construir: revisar este documento con él, cerrar las "Preguntas abiertas" y pasar a `superpowers:writing-plans`.
+Estado: **aprobado el 2026-12-23.** Las decisiones de abajo mandan sobre el resto del documento donde no coincidan.
+
+## Decisiones del 2026-12-23
+
+Kilian aprobó las cuatro recomendaciones ("Sí a todo"):
+
+1. **Electron** como envoltorio.
+2. **Tokens:** se empieza por el desglose de en qué se gastan (idea 8). Sin aviso por límite por ahora.
+3. **Distribución:** sigue en npm como hoy y además un instalador `.exe`.
+4. **La cuadrícula y el lienzo se quedan**; la barra lateral sirve para moverse entre proyectos.
+
+`agy` como agente (paso 1 del orden) ya está en `main` (PR 16). Sus hooks quedaron en una carpeta propia que se pasa con `--add-dir`, no en el worktree.
+
+Verificado ese día, y corrige lo de abajo:
+
+- `agy` **sí** guarda tokens por mensaje en su transcript (entrada, caché y salida).
+- `agy usage --json` da el cupo semanal restante de Gemini: es dato oficial y se puede mostrar. Para Claude sigue sin haber fuente oficial.
+
+Planes, uno por etapa y cada uno entregable por sí solo:
+
+1. `docs/superpowers/plans/2026-12-23-1-tokens.md`
+2. `docs/superpowers/plans/2026-12-23-2-barra-lateral.md`
+3. `docs/superpowers/plans/2026-12-23-3-escritorio.md`
+
+Fuera de estas etapas, para decidir después: ideas 1 y 9 (pasar a otro agente, empezar limpia), 12, 4, 10, 2, 3, 6, 7, 13 y 14. La 5 (carpetas sin git) entra con la barra lateral.
 
 ## Intención
 
@@ -86,7 +110,7 @@ Fuentes: tres hilos de r/OrcaADE que Kilian pegó como texto (Reddit está bloqu
 3. Barra lateral por proyecto.
 4. Cáscara Electron + instalador.
 
-## Preguntas abiertas (para Kilian al retomar)
+## Preguntas abiertas (respondidas el 2026-12-23, ver Decisiones)
 
 - ¿Electron está bien, o prefieres otra cosa?
 - Tokens: ¿te basta "gastado por sesión/día", o quieres además un aviso al pasar cierto número?
