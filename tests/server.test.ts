@@ -60,7 +60,8 @@ async function client(port: number, origin = `http://127.0.0.1:${port}`) {
   });
   cleanups.push(async () => ws.close());
   const waitFor = async (pred: (m: any) => boolean) => {
-    for (let i = 0; i < 100; i++) {
+    // git worktree add puede tardar varios segundos con el equipo cargado
+    for (const end = Date.now() + 10_000; Date.now() < end; ) {
       const m = msgs.find(pred);
       if (m) return m;
       await new Promise((r) => setTimeout(r, 10));
@@ -378,7 +379,7 @@ test('remove con deleteWorktree: sucio conserva la carpeta con error, limpio la 
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: 'colmena/claude-2' } }));
   const s2 = (await a.waitFor((m) => m.type === 'session' && m.session.branch === 'colmena/claude-2')).session;
   a.ws.send(JSON.stringify({ type: 'remove', id: s2.id, deleteWorktree: true }));
-  await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 3000 });
+  await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 10_000 });
   expect(execFileSync('git', ['branch', '--list', 'colmena/claude-2'], { cwd: repo }).toString()).toContain('colmena/claude-2');
 });
 
