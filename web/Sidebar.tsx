@@ -16,13 +16,13 @@ interface Props {
 }
 
 const ring = 'focus-visible:outline-2 focus-visible:outline-ring';
-const rowBg = (active: boolean) => (active ? 'bg-secondary' : 'hover:bg-secondary/50');
+const rowBg = (active: boolean) => (active ? 'bg-input/60' : 'hover:bg-secondary/50');
 const current = (active: boolean) => (active ? 'true' as const : undefined);
 
 function TokenCount({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+    <span title="Tokens gastados hoy" className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
       {formatTokens(n)}<span className="sr-only"> tokens hoy</span>
     </span>
   );
@@ -144,7 +144,7 @@ export function Sidebar({ projects, focus, usage, onFocus, onNew }: Props) {
       </div>
       {total > 0 && (
         <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground tabular-nums">{formatTokens(total)}</span> tokens hoy, en los paneles abiertos
+          <span className="font-medium text-foreground tabular-nums">{formatTokens(total)}</span> tokens hoy, sumando las sesiones de esta lista
         </p>
       )}
     </nav>

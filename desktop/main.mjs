@@ -59,17 +59,21 @@ function openWindow(colmena) {
   webContents.on('context-menu', (_e, { editFlags }) => Menu.buildFromTemplate([
     { label: 'Copiar', enabled: editFlags.canCopy, click: () => webContents.copy() },
     { label: 'Pegar', enabled: editFlags.canPaste, click: () => webContents.paste() },
+    { type: 'separator' },
+    // sin barra ni F5, es la única forma de recuperar una ventana trabada sin detener a los agentes
+    { label: 'Recargar la ventana', click: () => webContents.reload() },
   ]).popup({ window: win }));
+  webContents.on('render-process-gone', (_e, { reason }) => { if (reason !== 'clean-exit') webContents.reload(); });
 
-  let asking = false;
-  let closing = false;
+  let busy = false; // preguntando o cerrando: otro clic en la X no debe saltarse el apagado
+  let closed = false;
   win.on('close', async (e) => {
-    if (closing) return;
+    if (closed) return;
     e.preventDefault();
-    if (asking) return;
+    if (busy) return;
+    busy = true;
     const n = colmena.live();
     if (n > 0) {
-      asking = true;
       // no la versión Sync: detendría el servidor, que vive en este mismo proceso, mientras preguntas
       const { response } = await dialog.showMessageBox(win, {
         type: 'warning',
@@ -82,10 +86,11 @@ function openWindow(colmena) {
         cancelId: 0,
         noLink: true,
       });
-      asking = false;
-      if (response === 0) return;
+      if (response === 0) {
+        busy = false;
+        return;
+      }
     }
-    closing = true;
     // Con la pantalla al 125 % Electron abre la ventana unos px más grande de lo pedido: sin descontarlo, crecería en cada arranque.
     const now = win.getNormalBounds();
     now.width -= opened.width - width;
@@ -93,7 +98,10 @@ function openWindow(colmena) {
     try {
       writeFileSync(windowFile, JSON.stringify({ ...now, maximized: win.isMaximized() }));
     } catch { /* solo se pierde el tamaño */ }
-    await colmena.close().finally(() => app.quit());
+    await colmena.close().finally(() => {
+      closed = true;
+      app.quit();
+    });
   });
 
   win.once('ready-to-show', () => {
@@ -117,7 +125,7 @@ async function open() {
     openWindow(await start({ port, dataDir }));
   } catch (e) {
     dialog.showErrorBox('Colmena', e.code === 'EADDRINUSE'
-      ? 'Colmena ya está abierta en otra ventana o en el navegador. Ciérrala y vuelve a intentarlo.'
+      ? `Colmena ya está abierta en otra ventana o en el navegador, o el puerto ${port} lo usa otro programa. Ciérralo y vuelve a intentarlo.`
       : `Colmena no pudo abrir: ${e.message}`);
     app.exit(1);
   }

@@ -48,7 +48,8 @@ export function UsageDialog({ name, kind, usage, onClose }: { name: string; kind
           <DialogTitle className="pr-6 leading-snug break-words">Tokens y contexto de «{name}»</DialogTitle>
           <DialogDescription>Cuánto lleva gastado esta sesión y en qué se fue. Se lee de los archivos de tu equipo; nada sale de aquí.</DialogDescription>
         </DialogHeader>
-        <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-2">
+        {/* enfocable: aquí dentro no hay botones y sin esto el teclado no puede desplazarlo */}
+        <div tabIndex={0} role="group" aria-label="Detalle del gasto" className="-mx-2 flex min-h-0 flex-1 flex-col gap-5 overflow-auto rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <dl className="divide-y border-y">
             <Fact label="Gastados" value={formatTokens(spent(total))}>
               {formatTokens(total.input)} de entrada nueva{total.cacheWrite > 0 && `, ${formatTokens(total.cacheWrite)} guardados en caché`} y {formatTokens(total.output)} de respuesta. Hoy: {formatTokens(spent(today))}.

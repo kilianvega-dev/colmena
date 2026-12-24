@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Group, Panel as ResizablePanel, Separator } from 'react-resizable-panels';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
 import { Brain, LayoutGrid, PanelLeft, Plus, Waypoints, X } from 'lucide-react';
@@ -13,20 +13,29 @@ import { Panel } from './Panel.tsx';
 import { Canvas } from './Canvas.tsx';
 import type { CanvasApi } from './Canvas.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { groupByProject, validFocus, visibleIds } from './projects.ts';
+import { folderName, groupByProject, validFocus, visibleIds } from './projects.ts';
 import type { Focus } from './projects.ts';
 import { movedVisible, shortcutFor } from './shortcuts.ts';
 import { useColmena } from './useColmena.ts';
 
-// 1 -> 1x1, 2 -> 2x1, 3-4 -> 2x2, 5-6 -> 3x2, más -> 3 columnas.
-function rowsOf<T>(items: T[]): T[][] {
-  const cols = items.length <= 1 ? 1 : items.length <= 4 ? 2 : 3;
+// 1 -> 1x1, 2 -> 2x1, 3-4 -> 2x2, 5-6 -> 3x2, más -> 3 columnas (2 si la ventana es muy angosta).
+function rowsOf<T>(items: T[], max: number): T[][] {
+  const cols = items.length <= 1 ? 1 : items.length <= 4 ? 2 : max;
   const rows: T[][] = [];
   for (let i = 0; i < items.length; i += cols) rows.push(items.slice(i, i + cols));
   return rows;
 }
 
 const NARROW = '(max-width: 899.98px)'; // aquí la barra no cabe al lado y se abre encima
+const TINY = '(max-width: 639.98px)'; // aquí tres columnas no dejan leer ni el nombre
+
+function useMedia(query: string): boolean {
+  return useSyncExternalStore((onChange) => {
+    const mq = window.matchMedia(query);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, () => window.matchMedia(query).matches);
+}
 
 export function App() {
   const { sessions, order, recents, notes, agents, usage, quota, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
@@ -57,18 +66,14 @@ export function App() {
   const viewRef = useRef(view);
   viewRef.current = view;
 
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  const narrow = useMedia(NARROW);
+  const tiny = useMedia(TINY);
   const [docked, setDocked] = useState(() => {
     try { return localStorage.getItem('colmena.barra') !== 'oculta'; } catch { return true; }
   });
   const [sheetOpen, setSheetOpen] = useState(false);
   const barButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const mq = window.matchMedia(NARROW);
-    const onChange = () => { setNarrow(mq.matches); setSheetOpen(false); };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  useEffect(() => setSheetOpen(false), [narrow]);
   const toggleBar = () => {
     if (narrow) return setSheetOpen(true);
     setDocked(!docked);
@@ -104,11 +109,12 @@ export function App() {
   useEffect(() => {
     const before = prev.current;
     if (before) for (const s of sessions) if (s.status === 'esperando' && before.get(s.id) !== undefined && before.get(s.id) !== 'esperando') notifyWaiting(s);
-    // Una sesión creada desde aquí no puede nacer escondida por el filtro.
+    // Una sesión creada desde aquí no puede nacer escondida por el filtro, y se crea para escribir en ella.
     const fresh = before && (dialogOpen || reopening.current) ? sessions.find((s) => !before.has(s.id)) : undefined;
     if (fresh) {
       reopening.current = false;
-      if (!visibleRef.current.includes(fresh.id)) chooseFocus({ type: 'session', id: fresh.id });
+      if (visibleRef.current.includes(fresh.id)) refocus.current = fresh.id;
+      else chooseFocus({ type: 'session', id: fresh.id });
     }
     if (connected || sessions.length) prev.current = new Map(sessions.map((s) => [s.id, s.status]));
   }, [sessions, connected, dialogOpen, chooseFocus]);
@@ -122,6 +128,9 @@ export function App() {
   const project = focus.type === 'project' ? projects.find((p) => p.key === focus.key) : undefined;
   const frame = focus.type === 'project' ? focus.key : focus.type === 'session' ? focus.id : 'all';
   visibleRef.current = visible;
+  const only = project?.name ?? (focus.type === 'session' ? shown[0].name ?? folderName(shown[0].cwd) : '');
+  const projectPath = useRef<string>(undefined);
+  projectPath.current = project?.path;
 
   const idsRef = useRef(ids);
   idsRef.current = ids;
@@ -131,7 +140,7 @@ export function App() {
     send({ type: 'reorder', ids: next });
   }, [send]);
   useEffect(() => {
-    if (!refocus.current) return;
+    if (!refocus.current || dialogOpen) return; // un diálogo abierto no suelta el foco
     if (view === 'canvas') {
       if (canvasApi.current?.reveal(refocus.current)) refocus.current = null;
       return;
@@ -141,7 +150,7 @@ export function App() {
     el.focus();
     refocus.current = null;
   });
-  const openDialog = useCallback((cwd?: string) => {
+  const openDialog = useCallback((cwd = projectPath.current) => {
     dismissError();
     setSheetOpen(false);
     setDialogCwd(cwd);
@@ -169,7 +178,7 @@ export function App() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [openDialog, move, revealPanel]);
-  const rows = rowsOf(shown);
+  const rows = rowsOf(shown, tiny ? 2 : 3);
   const sep = 'bg-border hover:bg-input';
   const waitingN = waitingCount(sessions);
   const barOpen = narrow ? sheetOpen : docked;
@@ -189,7 +198,7 @@ export function App() {
             <TooltipContent>{barOpen ? 'Ocultar proyectos' : 'Mostrar proyectos'}</TooltipContent>
           </Tooltip>
         )}
-        <svg viewBox="0 0 24 24" className="size-5 text-honey" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-honey" aria-hidden>
           <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
           <path d="M12 8.5 15.25 10.25v3.5L12 15.5 8.75 13.75v-3.5Z" fill="currentColor" />
         </svg>
@@ -200,10 +209,10 @@ export function App() {
               key={v}
               aria-pressed={view === v}
               onClick={() => chooseView(v)}
-              className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring ${view === v ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`inline-flex h-6 items-center gap-1.5 rounded px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring ${view === v ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {v === 'grid' ? <LayoutGrid className="size-3.5" aria-hidden /> : <Waypoints className="size-3.5" aria-hidden />}
-              <span className="max-sm:sr-only">{v === 'grid' ? 'Cuadrícula' : 'Lienzo'}</span>
+              <span className="max-lg:sr-only">{v === 'grid' ? 'Cuadrícula' : 'Lienzo'}</span>
             </button>
           ))}
         </div>
@@ -213,7 +222,7 @@ export function App() {
         </span>
         {waitingN > 0 && (
           <button
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-honey hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-honey hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => {
               const id = firstWaiting(sessions, [...visible, ...ids]); // primero uno que ya se ve; si no hay, uno oculto
               if (id) revealPanel(id);
@@ -223,19 +232,19 @@ export function App() {
             {waitingN === 1 ? '1 te espera' : `${waitingN} te esperan`}
           </button>
         )}
-        {quota.map((q) => {
+        {quota.filter((q) => !(Date.parse(q.resetsAt) <= Date.now())).map((q) => {
           const name = q.name.replace(/ models$/i, '');
           const left = `${Math.round(q.remaining * 100)} %`;
           const resets = new Date(q.resetsAt).toLocaleString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
           return (
             <Tooltip key={q.name}>
               <TooltipTrigger
-                aria-label={`Cupo semanal de ${name}: queda ${left}`}
-                className="rounded px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-ring"
+                aria-label={`Cupo de ${name}: queda ${left}`}
+                className="rounded px-1 py-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums max-sm:hidden focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {name} {left}
+                {name}<span className="max-lg:hidden">: queda</span> {left}
               </TooltipTrigger>
-              <TooltipContent>Te queda el {left} del cupo semanal. Se renueva el {resets}.</TooltipContent>
+              <TooltipContent>Te queda el {left} del cupo de {name}. Se renueva el {resets}</TooltipContent>
             </Tooltip>
           );
         })}
@@ -246,7 +255,7 @@ export function App() {
           aria-label={`Memoria compartida: ${notes.length === 1 ? '1 nota' : `${notes.length} notas`}${hasNewNotes ? ', hay notas nuevas' : ''}`}
           onClick={() => setMemoryOpen(true)}
         >
-          <Brain className={hasNewNotes ? 'text-honey' : undefined} /> <span className="max-sm:hidden">Memoria</span>
+          <Brain className={hasNewNotes ? 'text-honey' : undefined} /> <span className="max-lg:hidden">Memoria</span>
           {notes.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{notes.length}</span>}
           {hasNewNotes && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-honey" aria-hidden />}
         </Button>
@@ -289,6 +298,14 @@ export function App() {
       <div className="flex min-h-0 flex-1">
       {!narrow && docked && projects.length > 0 && <div className="w-[260px] shrink-0 border-r">{sidebar}</div>}
       <main className="flex min-w-0 flex-1 flex-col">
+      {/* con la barra a la vista ya se nota qué está elegido; sin ella, faltarían paneles sin explicación */}
+      {(narrow || !docked) && visible.length > 0 && visible.length < sessions.length && (
+        <div className="flex items-center gap-2 border-b bg-card px-3 py-1 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate" title={only}>Solo <span className="font-medium text-foreground">{only}</span></span>
+          <span className="shrink-0 tabular-nums">{visible.length} de {sessions.length}</span>
+          <Button variant="ghost" size="xs" className="ml-auto" onClick={() => chooseFocus({ type: 'all' })}>Ver todas</Button>
+        </div>
+      )}
       {project && rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
           <p className="text-lg font-semibold text-balance">Aún no hay sesiones en {project.name}</p>
@@ -317,7 +334,7 @@ export function App() {
                   {row.map((s, j) => (
                     <Fragment key={s.id}>
                       {j > 0 && <Separator className={`w-1 ${sep}`} />}
-                      <ResizablePanel id={s.id} minSize="10%">
+                      <ResizablePanel id={s.id} minSize={150}>
                         <Panel session={s} usage={usage[s.id]} position={visible.indexOf(s.id) + 1} onMove={move} send={send} reopen={openAgain} subscribe={subscribe} />
                       </ResizablePanel>
                     </Fragment>

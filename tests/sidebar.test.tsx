@@ -61,5 +61,5 @@ test('sin datos de uso no habla de tokens; con datos suma los de hoy sin la cach
   const html = render({ type: 'all' }, { a: usage(1500), b: usage(500) });
   expect(html).toMatch(/2\s?k/); // el proyecto y el pie
   expect(html).toMatch(/1,5\s?k/);
-  expect(html).toContain('hoy, en los paneles abiertos');
+  expect(html).toContain('hoy, sumando las sesiones de esta lista');
 });

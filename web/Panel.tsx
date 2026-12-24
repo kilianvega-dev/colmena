@@ -123,7 +123,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         // en el lienzo arrastra React Flow (dragHandle .colmena-drag), no el arrastre HTML5 de la cuadrícula
         draggable={!editing && !canvas}
         title={canvas ? 'Arrastra para mover el panel' : 'Arrastra para mover el panel (o Alt+Shift+←/→)'}
-        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm ${canvas ? 'colmena-drag' : ''} ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm @max-3xs:gap-1 ${canvas ? 'colmena-drag' : ''} ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
         onDragStart={(e) => {
           if (canvas) return;
           e.dataTransfer.setData(DRAG_TYPE, id);
@@ -162,7 +162,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         <span className="sr-only">{agent.label}</span>
         <span
           title={label}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground @max-[10rem]:px-0.5' : 'bg-secondary text-secondary-foreground @max-[10rem]:bg-transparent @max-[10rem]:px-0'}`}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground @max-3xs:px-1' : 'bg-secondary text-secondary-foreground @max-3xs:bg-transparent @max-3xs:px-0'}`}
         >
           <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
           <span className="@max-3xs:sr-only">{label}</span>
@@ -171,8 +171,8 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         {session.model && <span className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground @lg:inline" title="Modelo">{session.model}</span>}
         {usage && (
           <button
-            className="nodrag hidden shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums @[14rem]:inline-flex hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            title="Tokens gastados. Clic para ver en qué se fueron"
+            className="nodrag hidden shrink-0 items-center gap-1 rounded px-1 py-1 text-xs text-muted-foreground tabular-nums @[14rem]:inline-flex hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            title={`Tokens gastados desde que empezó la sesión (hoy: ${formatTokens(spent(usage.today))}). Clic para ver en qué se fueron`}
             aria-label={`Tokens de la sesión: ${formatTokens(spent(usage.total))}`}
             aria-haspopup="dialog"
             onClick={() => setUsageOpen(true)}
