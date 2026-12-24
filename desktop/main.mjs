@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +35,7 @@ function openWindow(colmena) {
     backgroundColor: '#100e0d',
     icon: join(import.meta.dirname, 'icon.png'),
     // sin corrector: descargaría diccionarios de internet
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   const opened = win.getNormalBounds();
   const { webContents } = win;
@@ -65,6 +65,17 @@ function openWindow(colmena) {
   ]).popup({ window: win }));
   webContents.on('render-process-gone', (_e, { reason }) => { if (reason !== 'clean-exit') webContents.reload(); });
 
+  const saveWindow = () => {
+    // Con la pantalla al 125 % Electron abre la ventana unos px más grande de lo pedido: sin descontarlo, crecería en cada arranque.
+    const now = win.getNormalBounds();
+    now.width -= opened.width - width;
+    now.height -= opened.height - height;
+    try {
+      writeFileSync(windowFile, JSON.stringify({ ...now, maximized: win.isMaximized() }));
+    } catch { /* solo se pierde el tamaño */ }
+  };
+  win.on('session-end', saveWindow); // al apagar o cerrar sesión, Windows no pasa por 'close'
+
   let busy = false; // preguntando o cerrando: otro clic en la X no debe saltarse el apagado
   let closed = false;
   win.on('close', async (e) => {
@@ -91,13 +102,7 @@ function openWindow(colmena) {
         return;
       }
     }
-    // Con la pantalla al 125 % Electron abre la ventana unos px más grande de lo pedido: sin descontarlo, crecería en cada arranque.
-    const now = win.getNormalBounds();
-    now.width -= opened.width - width;
-    now.height -= opened.height - height;
-    try {
-      writeFileSync(windowFile, JSON.stringify({ ...now, maximized: win.isMaximized() }));
-    } catch { /* solo se pierde el tamaño */ }
+    saveWindow();
     await colmena.close().finally(() => {
       closed = true;
       app.quit();
@@ -131,10 +136,12 @@ async function open() {
   }
 }
 
-app.on('second-instance', () => {
+const show = () => {
   if (win?.isMinimized()) win.restore();
   win?.focus();
-});
+};
+app.on('second-instance', show);
+ipcMain.on('show', show); // clic en una notificación
 
 // Con otra ventana abierta (el candado va por carpeta de datos), esta solo le avisa y sale.
 // exit y no quit: quit alcanza a abrir la caché que la otra está usando.

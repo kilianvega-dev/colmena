@@ -80,7 +80,7 @@ export function Sidebar({ projects, focus, usage, onFocus, onNew }: Props) {
                     title={p.path}
                     aria-current={current(active)}
                     onClick={() => onFocus({ type: 'project', key: p.key })}
-                    className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md text-left pointer-coarse:h-11 ${ring} ${p.sessions.length ? 'font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`-ml-1 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-1 text-left pointer-coarse:h-11 ${ring} ${p.sessions.length ? 'font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     {/* plegado, el aviso no puede quedar escondido con la sesión */}

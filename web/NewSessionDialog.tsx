@@ -59,7 +59,12 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
       <DialogContent
         className="sm:max-w-lg"
         // Radix enfoca el primer control (un agente); la ruta es lo que se escribe primero.
-        onOpenAutoFocus={(e) => { e.preventDefault(); input.current?.focus(); }}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          // si llega con una carpeta puesta, que se vea marcada en Recientes
+          (e.currentTarget as HTMLElement).querySelector('li [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+          input.current?.focus();
+        }}
       >
         <form onSubmit={(e) => { e.preventDefault(); submit(cwd); }} className="flex min-w-0 flex-col gap-4">
           <DialogHeader>
@@ -144,6 +149,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
                   <li key={r}>
                     <button
                       type="button"
+                      aria-pressed={cwd === r}
                       className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${cwd === r ? 'bg-accent' : ''}`}
                       onClick={() => setCwd(r)}
                     >

@@ -40,6 +40,8 @@ interface Props {
   onZoomWheel?: (e: React.WheelEvent) => void;
 }
 
+Terminal.strings.promptLabel = 'Entrada de la terminal'; // lo leen los lectores de pantalla
+
 const DRAG_TYPE = 'application/x-colmena-panel';
 
 export function Panel({ session, usage, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {

@@ -108,7 +108,7 @@ export function App() {
   // Solo suena al pasar a esperando; la primera carga (prev null) o una sesión nueva ya esperando no cuenta.
   useEffect(() => {
     const before = prev.current;
-    if (before) for (const s of sessions) if (s.status === 'esperando' && before.get(s.id) !== undefined && before.get(s.id) !== 'esperando') notifyWaiting(s);
+    if (before) for (const s of sessions) if (s.status === 'esperando' && before.get(s.id) !== undefined && before.get(s.id) !== 'esperando') notifyWaiting(s, revealPanel);
     // Una sesión creada desde aquí no puede nacer escondida por el filtro, y se crea para escribir en ella.
     const fresh = before && (dialogOpen || reopening.current) ? sessions.find((s) => !before.has(s.id)) : undefined;
     if (fresh) {
@@ -117,7 +117,7 @@ export function App() {
       else chooseFocus({ type: 'session', id: fresh.id });
     }
     if (connected || sessions.length) prev.current = new Map(sessions.map((s) => [s.id, s.status]));
-  }, [sessions, connected, dialogOpen, chooseFocus]);
+  }, [sessions, connected, dialogOpen, chooseFocus, revealPanel]);
 
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const ids = [...order.filter((id) => byId.has(id)), ...sessions.map((s) => s.id).filter((id) => !order.includes(id))];
