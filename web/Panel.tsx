@@ -159,7 +159,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         <span className="sr-only">{agent.label}</span>
         <span
           title={label}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium @max-[10rem]:bg-transparent @max-[10rem]:px-0 ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground @max-[10rem]:px-0.5' : 'bg-secondary text-secondary-foreground @max-[10rem]:bg-transparent @max-[10rem]:px-0'}`}
         >
           <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
           <span className="@max-3xs:sr-only">{label}</span>
