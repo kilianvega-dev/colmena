@@ -22,4 +22,10 @@ win:
 nsis:
   oneClick: true
   perMachine: false
-publish: null
+  # Sin espacios: GitHub los cambia por puntos al subir el archivo, y latest.yml apuntaría a un nombre que no existe.
+  artifactName: Colmena-Setup-${version}.${ext}
+# De aquí saca la app las versiones nuevas. Construir nunca publica: los scripts llevan --publish never.
+publish:
+  provider: github
+  owner: kilianvega-dev
+  repo: colmena

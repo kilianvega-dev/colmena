@@ -32,6 +32,7 @@
     "concurrently": "^10.0.7",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.83.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
@@ -50,8 +51,9 @@
     "build:server": "tsc -p tsconfig.server.json && node -e \"for(const f of ['hook-relay.cjs','memory-mcp.cjs'])require('fs').copyFileSync('server/'+f,'lib/'+f)\"",
     "prepack": "npm run build && npm run build:server",
     "start": "vite build && node server/index.ts",
-    "desktop": "npm run build && npm run build:server && electron desktop/main.mjs",
-    "dist:win": "npm run build && npm run build:server && electron-builder --win",
+    "build:desktop": "npm run build && npm run build:server && vite build -c desktop/vite.config.mjs",
+    "desktop": "npm run build:desktop && electron desktop/main.mjs",
+    "dist:win": "npm run build:desktop && electron-builder --win --publish never",
     "dev": "concurrently -n server,web \"node --env-file=.env.dev --watch server/index.ts\" \"vite\""
   },
   "keywords": [
