@@ -1,4 +1,4 @@
-import { moved, shortcutFor } from '../web/shortcuts.ts';
+import { moved, movedVisible, shortcutFor } from '../web/shortcuts.ts';
 
 const key = (code: string, mods: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey', boolean>> = {}) =>
   ({ code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -40,4 +40,14 @@ test('moved: fuera de rango se queda en el borde y un id desconocido no cambia n
   expect(moved(['a', 'b', 'c'], 'a', -1)).toEqual(['a', 'b', 'c']);
   expect(moved(['a', 'b', 'c'], 'c', 9)).toEqual(['a', 'b', 'c']);
   expect(moved(['a', 'b'], 'x', 0)).toEqual(['a', 'b']);
+});
+
+test('movedVisible: solo se mueven los visibles y los ocultos conservan su lugar', () => {
+  expect(movedVisible(['a', 'x', 'b', 'y', 'c'], ['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'x', 'a', 'y', 'b']);
+  expect(movedVisible(['a', 'b', 'c'], ['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'c', 'a']);
+});
+
+test('movedVisible: una sesión oculta o un destino fuera de rango no rompen el orden', () => {
+  expect(movedVisible(['a', 'x', 'b'], ['a', 'b'], 'x', 0)).toEqual(['a', 'x', 'b']);
+  expect(movedVisible(['a', 'x', 'b'], ['a', 'b'], 'a', 9)).toEqual(['b', 'x', 'a']);
 });

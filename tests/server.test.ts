@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { request } from 'node:http';
@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import { SessionManager } from '../server/sessions.ts';
 import type { PtyLike, Spawn } from '../server/sessions.ts';
 import { createServer } from '../server/server.ts';
+import { loadState } from '../server/store.ts';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -379,4 +380,50 @@ test('remove con deleteWorktree: sucio conserva la carpeta con error, limpio la 
   a.ws.send(JSON.stringify({ type: 'remove', id: s2.id, deleteWorktree: true }));
   await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 3000 });
   expect(execFileSync('git', ['branch', '--list', 'colmena/claude-2'], { cwd: repo }).toString()).toContain('colmena/claude-2');
+});
+
+test('una sesión aislada recuerda la carpeta pedida, también al guardar y restaurar', async () => {
+  const { srv, tmp } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: '' } }));
+  const s = (await a.waitFor((m) => m.type === 'session')).session;
+  expect(s.project).toBe(repo);
+  expect(s.cwd).toBe(s.worktree);
+  const file = join(tmp, 's.json');
+  await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toContain('"project"'), { timeout: 2000 });
+  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
+  m2.restore((await loadState(file)).sessions);
+  expect(m2.list()[0]).toMatchObject({ project: repo, cwd: s.worktree });
+});
+
+test('sin aislar no lleva project', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp }));
+  expect((await a.waitFor((m) => m.type === 'session')).session).not.toHaveProperty('project');
+});
+
+// "Abrir de nuevo" crea la terminal en el worktree sin decir de qué repo salió.
+test('abrir de nuevo en el worktree de otra sesión conserva el proyecto y no ensucia las recientes', async () => {
+  const { manager, srv } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: '' } }));
+  const old = (await a.waitFor((m) => m.type === 'session')).session;
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: old.cwd }));
+  const again = (await a.waitFor((m) => m.type === 'session' && m.session.id !== old.id)).session;
+  expect(again.project).toBe(repo);
+  expect((await a.waitFor((m) => m.type === 'snapshot' && m.sessions.length === 2)).recents).toEqual([repo]);
+
+  // una aislada de antes de esta versión no trae project: se lo pregunta a git
+  const prev = manager.create('terminal', old.cwd, { worktree: old.cwd });
+  manager.remove(old.id);
+  manager.remove(again.id);
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: old.cwd }));
+  const third = (await a.waitFor((m) => m.type === 'session' && ![old.id, again.id, prev.id].includes(m.session.id))).session;
+  expect(third.project.toLowerCase()).toBe(realpathSync.native(repo).toLowerCase());
 });

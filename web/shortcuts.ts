@@ -23,3 +23,11 @@ export function moved(ids: string[], id: string, to: number): string[] {
   const at = Math.max(0, Math.min(to, rest.length));
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
+
+// Mueve dentro de los visibles y devuelve la lista completa: los ocultos por el filtro no cambian de lugar.
+export function movedVisible(all: string[], visible: string[], id: string, to: number): string[] {
+  const next = moved(visible, id, to);
+  const shown = new Set(visible);
+  let i = 0;
+  return all.map((x) => (shown.has(x) ? next[i++] : x));
+}

@@ -71,7 +71,7 @@ export class SessionManager extends EventEmitter {
   create(
     kind: SessionKind,
     cwd: string,
-    { layout, model, command, branch, worktree }: { layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string } = {},
+    { layout, model, command, branch, worktree, project }: { layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string; project?: string } = {},
   ): SessionInfo {
     let ok = false;
     try {
@@ -83,7 +83,7 @@ export class SessionManager extends EventEmitter {
       info: {
         id, kind, cwd, status: 'iniciando', exitCode: null,
         ...(layout && { layout }), ...(model && { model }), ...(command && { command }),
-        ...(branch && { branch }), ...(worktree && { worktree }),
+        ...(branch && { branch }), ...(worktree && { worktree }), ...(project && { project }),
       },
       pty: null,
       buffer: new RingBuffer(200_000),

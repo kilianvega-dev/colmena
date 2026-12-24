@@ -11,7 +11,7 @@ export interface SavedState {
 
 const empty = (): SavedState => ({ sessions: [], order: [], recents: [] });
 
-const OPTIONAL_TEXT = ['model', 'command', 'branch', 'worktree'] as const;
+const OPTIONAL_TEXT = ['model', 'command', 'branch', 'worktree', 'project'] as const;
 const isStr = (x: unknown): x is string => typeof x === 'string';
 // Un archivo editado a mano no debe tumbar el arranque: se descartan solo las entradas inválidas.
 const validSession = (s: any): s is SavedState['sessions'][number] =>
@@ -22,7 +22,7 @@ export const isLayout = (l: any): l is Layout =>
   !!l && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number' && Number.isFinite(l[k]));
 
 // Un layout roto se descarta solo a él: la sesión se conserva y vuelve a ubicarse en el lienzo.
-// Lo mismo con model/command/branch/worktree: si no son texto se descarta solo ese campo.
+// Lo mismo con model/command/branch/worktree/project: si no son texto se descarta solo ese campo.
 const clean = ({ layout, ...s }: SavedState['sessions'][number]) => {
   const out: SavedState['sessions'][number] = isLayout(layout) ? { ...s, layout } : s;
   for (const k of OPTIONAL_TEXT) if (out[k] !== undefined && !isStr(out[k])) delete out[k];

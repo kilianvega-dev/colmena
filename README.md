@@ -19,6 +19,7 @@ Con dos o tres sesiones de Claude abiertas en terminales distintas es fácil per
 - **Avisos** cuando una sesión pasa a `esperando`: sonido corto, notificación del navegador, panel resaltado y la cuenta en el título de la pestaña, por ejemplo `(2) Colmena`.
 - **Nada se pierde al recargar**: las terminales viven en el servidor, y al volver a abrir la pestaña ves lo último que mostró cada una.
 - **Reanudar** después de reiniciar: Colmena recuerda tus sesiones y las retoma con `claude --resume`.
+- **Barra lateral por proyecto**: tus carpetas a la izquierda, con sus sesiones debajo y el estado de cada una. Con un clic ves todas las sesiones, las de un proyecto o una sola terminal, y las que no se ven siguen trabajando. Las sesiones aisladas en su rama aparecen bajo su repo, y el botón `+` de cada carpeta abre ahí una sesión nueva.
 - **Memoria compartida**: lo que una sesión de Claude aprende lo saben las demás. Cada sesión tiene las herramientas `recordar` y `buscar`, y al empezar ve las notas de su carpeta y las reglas generales. El botón «Memoria» muestra quién anotó qué y deja borrar notas. Idea tomada de [BrainHUD](https://github.com/LATINALU/BrainHUD) y adaptada a Colmena.
 - **Lienzo infinito** (interruptor "Cuadrícula | Lienzo"): acomoda los paneles donde quieras, cámbiales el tamaño desde la esquina y aléjate para verlos todos. Las terminales se usan al 100%; alejado, un clic en un panel lo acerca y te deja escribiendo. Alt+1…9 y el contador "te espera" llevan la vista hasta el panel aunque esté fuera de pantalla.
 
