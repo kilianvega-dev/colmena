@@ -20,7 +20,7 @@ export interface Quota { name: string; remaining: number; resetsAt: string } // 
 export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string; project?: string; } // project: carpeta de origen, solo si no es cwd (aisladas)
 
 export type ClientMessage =
-  | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout; model?: string; command?: string; isolate?: { branch: string } } // layout: "Abrir de nuevo" hereda el lugar
+  | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout; model?: string; command?: string; isolate?: { branch: string; auto?: boolean } } // layout: "Abrir de nuevo" hereda el lugar · auto: lo decidió Colmena, no la persona
   | { type: 'resume'; id: string }
   | { type: 'close'; id: string }      // mata el proceso, conserva el panel
   | { type: 'remove'; id: string; deleteWorktree?: boolean }   // quita el panel (mata si vive)

@@ -1,4 +1,4 @@
-import { groupByProject, projectKey, projectPath, validFocus, visibleIds } from '../web/projects.ts';
+import { groupByProject, isolates, projectKey, projectPath, validFocus, visibleIds } from '../web/projects.ts';
 import type { SessionInfo } from '../server/protocol.ts';
 
 const ses = (id: string, cwd: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
@@ -56,6 +56,23 @@ describe('groupByProject', () => {
   it('si la carpeta padre también se repite, sube otro nivel', () => {
     expect(groupByProject([], [], ['C:\\a\\clientes\\web', 'C:\\b\\clientes\\web']).map((p) => p.name))
       .toEqual(['a\\clientes\\web', 'b\\clientes\\web']);
+  });
+});
+
+describe('isolates', () => {
+  const sessions = [ses('a', 'C:\\Repo'), ses('b', 'C:\\vieja', { status: 'cerrado' })];
+  it('un agente se aísla solo si ya hay otra sesión abierta en esa carpeta', () => {
+    expect(isolates('claude', null, ' c:/repo/ ', sessions)).toBe(true);
+    expect(isolates('claude', null, 'C:\\vieja', sessions)).toBe(false);
+    expect(isolates('claude', null, '', sessions)).toBe(false);
+  });
+  it('lo que elige la persona manda', () => {
+    expect(isolates('agy', false, 'C:\\Repo', sessions)).toBe(false);
+    expect(isolates('agy', true, 'C:\\otra', sessions)).toBe(true);
+  });
+  it('una terminal nunca se aísla: no hay casilla para quitarlo', () => {
+    expect(isolates('terminal', null, 'C:\\Repo', sessions)).toBe(false);
+    expect(isolates('terminal', true, 'C:\\Repo', sessions)).toBe(false);
   });
 });
 

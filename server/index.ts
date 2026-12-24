@@ -17,7 +17,8 @@ try {
   colmena = await start({ port, dataDir });
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;
-  console.error(`El puerto ${port} ya está en uso. Cambia COLMENA_PORT.`);
+  console.error(`Colmena ya está abierta en http://127.0.0.1:${port}, o ese puerto lo usa otro programa.
+Si es Colmena, úsala ahí o ciérrala antes: dos a la vez se pisan las sesiones guardadas. Si es otro programa, define COLMENA_PORT con otro puerto.`);
   process.exit(1);
 }
 console.log(`Colmena en http://127.0.0.1:${colmena.port}`);

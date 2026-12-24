@@ -357,7 +357,7 @@ test('isolate en carpeta sin git o con rama inválida da error', async () => {
   const a = await client(srv.port);
   await a.waitFor((m) => m.type === 'snapshot');
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp, isolate: { branch: 'colmena/x-1' } }));
-  expect((await a.waitFor((m) => m.type === 'error')).message).toBe('Esta carpeta no usa git');
+  expect((await a.waitFor((m) => m.type === 'error')).message).toBe('Esta carpeta no usa git. Desmarca «Aislar en su propia rama» para abrirla así.');
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: gitRepo(), isolate: { branch: '../x' } }));
   await a.waitFor((m) => m.type === 'error' && m.message.startsWith('Nombre de rama no válido'));
 });
@@ -401,6 +401,25 @@ test('el gasto de tokens llega en vivo, a quien se conecta después, y un transc
   expect(await http(srv.port, 'POST', '/hook', h, JSON.stringify({ session_id: 's', hook_event_name: 'Stop', transcript_path: file }))).toBe(204);
 });
 
+test('al pasar la medianoche "hoy" vuelve a cero aunque nadie haga nada', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  try {
+    const { manager, srv, tmp } = await setup();
+    const { id } = manager.create('claude', tmp);
+    const file = join(tmp, 't.jsonl');
+    const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 7 };
+    writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'm1', model: 'x', content: [], usage } }) + '\n');
+    const a = await client(srv.port);
+    manager.applyHook(id, 'Stop', 's', file);
+    expect((await a.waitFor((x) => x.type === 'usage')).usage.today.output).toBe(7);
+    vi.setSystemTime(Date.now() + 24 * 3600_000);
+    vi.advanceTimersByTime(60_000);
+    expect((await a.waitFor((x) => x.type === 'usage' && x.usage.today.output === 0)).usage.total.output).toBe(7);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('el cupo de Gemini llega al conectar y no se consulta más de una vez en 5 minutos', async () => {
   const quota = [{ name: 'Gemini Models', remaining: 0.82, resetsAt: '2026-12-29T02:34:17Z' }];
   const readQuota = vi.fn(async () => quota);
@@ -433,6 +452,17 @@ test('una sesión aislada recuerda la carpeta pedida, también al guardar y rest
   const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
   m2.restore((await loadState(file)).sessions);
   expect(m2.list()[0]).toMatchObject({ project: repo, cwd: s.worktree });
+});
+
+test('si aislar lo decidió Colmena y la carpeta no usa git, se abre sin aislar', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp, isolate: { branch: '', auto: true } }));
+  const s = (await a.waitFor((m) => m.type === 'session' || m.type === 'error')).session;
+  expect(s).toMatchObject({ cwd: tmp });
+  expect(s).not.toHaveProperty('worktree');
+  expect(s).not.toHaveProperty('project');
 });
 
 test('sin aislar no lleva project', async () => {

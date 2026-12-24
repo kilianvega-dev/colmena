@@ -59,6 +59,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
+    fit.fit(); // antes de escribir el historial: el servidor no repinta si el tamaño no cambió
     const unsub = subscribe(id, (data, replay) => {
       if (replay) term.reset();
       term.write(data);

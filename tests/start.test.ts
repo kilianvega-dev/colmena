@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,6 +45,17 @@ test('con el puerto ocupado falla sin tocar los archivos de la Colmena abierta',
   await new Promise((r) => setTimeout(r, 400)); // el guardado espera 300 ms
   expect(files.map((f) => readFileSync(f, 'utf8'))).toEqual(['de la otra', 'de la otra', 'de la otra']);
   expect(existsSync(join(dir, 'state.json.bak'))).toBe(false);
+}, 20_000);
+
+test('con otra Colmena abierta, npx no aconseja cambiar el puerto: dos a la vez se pisan los datos', async () => {
+  const dir = tmp();
+  const { port } = await run(0, dir);
+  const r = spawnSync(process.execPath, ['server/index.ts'], {
+    cwd: join(import.meta.dirname, '..'), encoding: 'utf8', env: { ...process.env, APPDATA: dir, COLMENA_PORT: String(port) },
+  });
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain(`Colmena ya está abierta en http://127.0.0.1:${port}`);
+  expect(r.stderr).not.toContain('Cambia COLMENA_PORT.');
 }, 20_000);
 
 test('close() deja libre el puerto', async () => {

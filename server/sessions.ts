@@ -155,7 +155,8 @@ export class SessionManager extends EventEmitter {
 
   resize(id: string, cols: number, rows: number): void {
     const entry = this.sessions.get(id);
-    if (!entry) return;
+    // mismo tamaño: ConPTY repintaría la pantalla entera y ese repintado va borrando el historial guardado
+    if (!entry || (entry.size?.cols === cols && entry.size.rows === rows)) return;
     entry.size = { cols, rows };
     entry.pty?.resize(cols, rows);
   }

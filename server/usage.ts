@@ -95,6 +95,7 @@ export class UsageReader {
     try {
       const { size } = await file.stat();
       let st = this.files.get(path);
+      // shortcut: un transcript reescrito con más bytes de los ya leídos no se nota; comparar su inicio si algún agente llega a reescribirlos
       if (!st || size < st.offset) this.files.set(path, (st = fresh()));
       while (st.offset < size) {
         const chunk = Buffer.allocUnsafe(Math.min(CHUNK, size - st.offset));

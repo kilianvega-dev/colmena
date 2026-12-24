@@ -131,6 +131,15 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     if (event === 'Stop' && manager.list().find((s) => s.id === id)?.kind === 'agy') void refreshQuota();
   });
   manager.on('removed', (id) => usageJobs.delete(id));
+  // "Hoy" cambia a medianoche aunque nadie escriba. Cada minuto y no un solo temporizador: el equipo puede estar suspendido a esa hora.
+  let day = new Date().toDateString();
+  const newDay = setInterval(() => {
+    const now = new Date().toDateString();
+    if (now === day) return;
+    day = now;
+    for (const s of manager.list()) refreshUsage(s.id);
+  }, 60_000);
+  newDay.unref();
 
   // Un solo escritor: dos sesiones que recuerdan a la vez no se pisan la misma nota.
   let notesQueue: Promise<unknown> = Promise.resolve();
@@ -171,10 +180,10 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
             let dir = cwd;
             // "Abrir de nuevo" en un worktree llega solo con su ruta: sigue siendo del repo de donde salió
             const twin = manager.list().find((s) => s.worktree === cwd);
-            const project = twin ? twin.project ?? await mainRepo(cwd).catch(() => undefined) : iso ? cwd : undefined;
-            if (iso) {
-              const repo = await repoRoot(cwd);
-              if (!repo) throw new Error('Esta carpeta no usa git');
+            const repo = iso && await repoRoot(cwd);
+            if (iso && !repo && !iso.auto) throw new Error('Esta carpeta no usa git. Desmarca «Aislar en su propia rama» para abrirla así.');
+            const project = twin ? twin.project ?? await mainRepo(cwd).catch(() => undefined) : repo ? cwd : undefined;
+            if (iso && repo) {
               // rama vacía = la siguiente colmena/<agente>-<n> que git no tenga todavía
               const branch = iso.branch?.trim() || await nextBranch(repo, kind);
               dir = await addWorktree(repo, branch);
@@ -380,6 +389,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
       if (timer) clearTimeout(timer);
       timer = null;
       usageJobs.clear();
+      clearInterval(newDay);
       await persist();
       wss.clients.forEach((c) => c.terminate());
       server.closeAllConnections();

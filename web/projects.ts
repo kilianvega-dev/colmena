@@ -1,4 +1,4 @@
-import type { SessionInfo } from '../server/protocol.ts';
+import type { SessionInfo, SessionKind } from '../server/protocol.ts';
 
 export interface Project { key: string; path: string; name: string; sessions: SessionInfo[] }
 
@@ -41,7 +41,15 @@ export function groupByProject(sessions: SessionInfo[], ids: string[], recents: 
   return list;
 }
 
-export type Focus = { type: 'all' } | { type: 'project'; key: string } | { type: 'session'; id: string };
+// `choice` null = lo decide Colmena: si ya hay otra sesión abierta ahí, el agente se aísla para que no se pisen.
+// Una terminal nunca: se abre para trabajar sobre esos mismos archivos.
+export function isolates(kind: SessionKind, choice: boolean | null, cwd: string, sessions: SessionInfo[]): boolean {
+  if (kind === 'terminal') return false;
+  const key = projectKey(cwd.trim());
+  return choice ?? (key !== '' && sessions.some((s) => s.status !== 'cerrado' && projectKey(s.cwd) === key));
+}
+
+export type Focus ={ type: 'all' } | { type: 'project'; key: string } | { type: 'session'; id: string };
 
 export function visibleIds(focus: Focus, ids: string[], sessions: SessionInfo[]): string[] {
   if (focus.type === 'all') return ids;

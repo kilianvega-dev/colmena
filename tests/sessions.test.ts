@@ -331,6 +331,14 @@ test('al reanudar, el proceso nuevo nace con el último tamaño del panel', () =
   expect(calls[1].opts).toMatchObject({ cols: 90, rows: 40 });
 });
 
+test('un resize al mismo tamaño no llega al pty: ConPTY repintaría todo y se comería el historial', () => {
+  const { m, ptys, tmp } = setup();
+  const c = m.create('terminal', tmp);
+  for (let i = 0; i < 3; i++) m.resize(c.id, 90, 40);
+  m.resize(c.id, 91, 40);
+  expect((ptys[0] as any).resize.mock.calls).toEqual([[90, 40], [91, 40]]);
+});
+
 test('applyHook junta los transcripts en orden y sin repetir, avisa de la actividad y restore los conserva', () => {
   const { m, tmp } = setup();
   const { id } = m.create('claude', tmp);

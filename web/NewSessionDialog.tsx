@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, GitBranch } from 'lucide-react';
 import type { AgentInfo, ClientMessage, SessionInfo, SessionKind } from '../server/protocol.ts';
 import { AGENT_UI } from './agents-ui.ts';
-import { folderName, projectKey } from './projects.ts';
+import { folderName, isolates } from './projects.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -31,9 +31,8 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
   const initialCount = useRef(sessionCount);
 
   const agent = available.find((a) => a.kind === kind);
-  // Si ya hay otra sesión en esa carpeta, se aísla por defecto para que no se pisen.
-  const busy = cwd.trim() !== '' && sessions.some((s) => s.status !== 'cerrado' && projectKey(s.cwd) === projectKey(cwd.trim()));
-  const isolate = isolateChoice ?? busy;
+  const isolate = isolates(kind, isolateChoice, cwd, sessions);
+  const auto = isolate && isolateChoice === null;
   const modelsId = useMemo(() => `modelos-${kind}`, [kind]);
 
   useEffect(() => {
@@ -51,7 +50,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
       cwd: path.trim(),
       ...(model.trim() && !!agent?.models.length && { model: model.trim() }),
       ...(kind === 'custom' && { command: command.trim() }),
-      ...(isolate && { isolate: { branch: branch.trim() } }),
+      ...(isolate && { isolate: { branch: branch.trim(), ...(auto && { auto }) } }),
     });
   };
 
@@ -123,8 +122,8 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
                 <GitBranch className="size-4 text-muted-foreground" aria-hidden />
                 Aislar en su propia rama
               </label>
-              {busy && isolateChoice === null && (
-                <p className="text-xs text-muted-foreground">Ya hay otra sesión en esta carpeta: se aísla para que no se pisen.</p>
+              {auto && (
+                <p className="text-xs text-muted-foreground">Ya hay otra sesión en esta carpeta: se aísla para que no se pisen. Si la carpeta no usa git, se abre sin aislar.</p>
               )}
               {isolate && (
                 <input
