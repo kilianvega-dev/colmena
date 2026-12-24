@@ -98,7 +98,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
     <div
       data-panel-id={id}
       // en el lienzo el panel flota sobre el fondo de cera: borde más claro y sombra
-      className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${canvas ? 'shadow-[0_14px_40px_-10px_rgb(0_0_0/0.7)]' : ''} ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : canvas ? 'border-input' : 'border-border'}`}
+      className={`@container flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${canvas ? 'shadow-[0_14px_40px_-10px_rgb(0_0_0/0.7)]' : ''} ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : canvas ? 'border-input' : 'border-border'}`}
       onDragOver={(e) => {
         if (canvas || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
@@ -128,7 +128,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         }}
       >
         {position <= 9 && (
-          <Kbd className="nodrag" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
+          <Kbd className="nodrag hidden @sm:inline-flex" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
         )}
         <agent.Icon className="size-4 shrink-0" style={{ color: agent.color }} aria-hidden />
         {editing ? (
@@ -148,7 +148,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         ) : (
           <button
             className="nodrag truncate rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-            title={`${cwd}\nDoble clic o F2 para renombrar`}
+            title={[cwd, session.model && `Modelo ${session.model}`, session.branch && `Rama ${session.branch}`, 'Doble clic o F2 para renombrar'].filter(Boolean).join('\n')}
             aria-label={`${name}, renombrar panel`}
             onDoubleClick={() => setEditing(true)}
             onKeyDown={(e) => { if (e.key === 'F2' || e.key === 'Enter') setEditing(true); }}
@@ -158,26 +158,28 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         )}
         <span className="sr-only">{agent.label}</span>
         <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
+          title={label}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium @max-[10rem]:bg-transparent @max-[10rem]:px-0 ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
         >
           <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
-          {label}
+          <span className="@max-3xs:sr-only">{label}</span>
         </span>
-        {session.model && <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Modelo">{session.model}</span>}
+        {/* panel angosto: primero caben el nombre, el estado y los botones; modelo y rama siguen en el título del nombre */}
+        {session.model && <span className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground @lg:inline" title="Modelo">{session.model}</span>}
         {usage && (
           <button
-            className="nodrag inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="nodrag hidden shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums @[14rem]:inline-flex hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             title="Tokens gastados. Clic para ver en qué se fueron"
             aria-label={`Tokens de la sesión: ${formatTokens(spent(usage.total))}`}
             aria-haspopup="dialog"
             onClick={() => setUsageOpen(true)}
           >
-            <Gauge className="size-3.5" aria-hidden />
+            <Gauge className="hidden size-3.5 @sm:block" aria-hidden />
             {formatTokens(spent(usage.total))}
           </button>
         )}
         {session.branch && (
-          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
+          <span className="hidden min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground @xl:inline-flex" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
             <GitBranch className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{session.branch}</span>
           </span>
@@ -189,7 +191,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
         {status === 'cerrado' && kind === 'terminal' && (
           <IconAction label="Abrir de nuevo" onClick={() => reopen(id, cwd)}><RotateCcw /></IconAction>
         )}
-        <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
+        {status !== 'cerrado' && <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>}
         <IconAction label="Quitar" onClick={() => (session.worktree ? setConfirmRemove(true) : remove())}><X /></IconAction>
       </div>
       {usageOpen && usage && <UsageDialog name={name} kind={kind} usage={usage} onClose={() => setUsageOpen(false)} />}
