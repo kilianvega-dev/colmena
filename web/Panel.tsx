@@ -1,25 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
+import { Gauge, GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { ClientMessage, SessionInfo } from '../server/protocol.ts';
-import { AGENT_UI, hasLiveStatus } from './agents-ui.ts';
+import type { ClientMessage, SessionInfo, SessionUsage } from '../server/protocol.ts';
+import { AGENT_UI, DOT, statusLabel } from './agents-ui.ts';
+import { UsageDialog } from './UsageDialog.tsx';
+import { formatTokens, spent } from './usage-format.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-
-// Color del punto de cada estado; "esperando" es el único con fondo miel.
-const DOT: Record<string, string> = {
-  abierta: 'bg-emerald-400',
-  terminado: 'bg-emerald-400',
-  iniciando: 'bg-sky-400',
-  trabajando: 'bg-amber-400 latido',
-  esperando: 'bg-primary-foreground',
-  cerrado: 'bg-stone-500',
-  cerrada: 'bg-stone-500',
-};
 
 function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -36,6 +27,7 @@ function IconAction({ label, onClick, children }: { label: string; onClick: () =
 
 interface Props {
   session: SessionInfo;
+  usage?: SessionUsage | null;
   position: number; // 1-based; Alt+position lo enfoca (hasta 9)
   onMove: (id: string, to: number) => void; // `to` es base 0
   send: (m: ClientMessage) => void;
@@ -48,9 +40,11 @@ interface Props {
   onZoomWheel?: (e: React.WheelEvent) => void;
 }
 
+Terminal.strings.promptLabel = 'Entrada de la terminal'; // lo leen los lectores de pantalla
+
 const DRAG_TYPE = 'application/x-colmena-panel';
 
-export function Panel({ session, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {
+export function Panel({ session, usage, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {
   const canvas = mode === 'canvas';
   const [dropTarget, setDropTarget] = useState(false);
   const { id, kind, cwd, status } = session;
@@ -61,10 +55,13 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
       fontSize: 13,
       fontFamily: '"Cascadia Mono", Consolas, monospace',
       theme: { background: '#100e0d', foreground: '#e7e5e4', cursor: '#f5a524', cursorAccent: '#100e0d', selectionBackground: '#44403c' },
+      // El de xterm abre primero una ventana vacía, y la app de escritorio la bloquea. Se confirma porque el texto puede esconder otra dirección.
+      linkHandler: { activate: (_e, uri) => { if (confirm(`¿Abrir ${uri} en el navegador?`)) window.open(uri, '_blank', 'noopener'); } },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
+    fit.fit(); // antes de escribir el historial: el servidor no repinta si el tamaño no cambió
     const unsub = subscribe(id, (data, replay) => {
       if (replay) term.reset();
       term.write(data);
@@ -91,9 +88,10 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
     const v = value.trim();
     if (v !== name) send({ type: 'rename', id, name: v === folder ? '' : v });
   };
-  const label = hasLiveStatus(kind) ? status : status === 'cerrado' ? 'cerrada' : 'abierta';
+  const label = statusLabel(session);
   const waiting = status === 'esperando';
   const agent = AGENT_UI[kind];
+  const [usageOpen, setUsageOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Un panel aislado tiene su worktree: antes de quitarlo se pregunta qué hacer con la carpeta.
   const remove = (deleteWorktree?: boolean) => {
@@ -105,7 +103,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
     <div
       data-panel-id={id}
       // en el lienzo el panel flota sobre el fondo de cera: borde más claro y sombra
-      className={`flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${canvas ? 'shadow-[0_14px_40px_-10px_rgb(0_0_0/0.7)]' : ''} ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : canvas ? 'border-input' : 'border-border'}`}
+      className={`@container flex h-full flex-col overflow-hidden rounded-lg border bg-panel ${canvas ? 'shadow-[0_14px_40px_-10px_rgb(0_0_0/0.7)]' : ''} ${dropTarget ? 'border-sky-400' : waiting ? 'waiting border-transparent' : canvas ? 'border-input' : 'border-border'}`}
       onDragOver={(e) => {
         if (canvas || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
@@ -127,7 +125,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         // en el lienzo arrastra React Flow (dragHandle .colmena-drag), no el arrastre HTML5 de la cuadrícula
         draggable={!editing && !canvas}
         title={canvas ? 'Arrastra para mover el panel' : 'Arrastra para mover el panel (o Alt+Shift+←/→)'}
-        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm ${canvas ? 'colmena-drag' : ''} ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`flex items-center gap-2 border-b bg-card px-2 py-1 text-sm @max-3xs:gap-1 ${canvas ? 'colmena-drag' : ''} ${editing ? '' : 'cursor-grab active:cursor-grabbing'}`}
         onDragStart={(e) => {
           if (canvas) return;
           e.dataTransfer.setData(DRAG_TYPE, id);
@@ -135,7 +133,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         }}
       >
         {position <= 9 && (
-          <Kbd className="nodrag" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
+          <Kbd className="nodrag hidden @sm:inline-flex" title={`Alt+${position} enfoca este panel`}>{position}</Kbd>
         )}
         <agent.Icon className="size-4 shrink-0" style={{ color: agent.color }} aria-hidden />
         {editing ? (
@@ -155,7 +153,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         ) : (
           <button
             className="nodrag truncate rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-            title={`${cwd}\nDoble clic o F2 para renombrar`}
+            title={[cwd, session.model && `Modelo ${session.model}`, session.branch && `Rama ${session.branch}`, 'Doble clic o F2 para renombrar'].filter(Boolean).join('\n')}
             aria-label={`${name}, renombrar panel`}
             onDoubleClick={() => setEditing(true)}
             onKeyDown={(e) => { if (e.key === 'F2' || e.key === 'Enter') setEditing(true); }}
@@ -165,14 +163,28 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         )}
         <span className="sr-only">{agent.label}</span>
         <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}
+          title={label}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${waiting ? 'bg-primary text-primary-foreground @max-3xs:px-1' : 'bg-secondary text-secondary-foreground @max-3xs:bg-transparent @max-3xs:px-0'}`}
         >
           <span className={`size-1.5 rounded-full ${DOT[label]}`} aria-hidden />
-          {label}
+          <span className="@max-3xs:sr-only">{label}</span>
         </span>
-        {session.model && <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Modelo">{session.model}</span>}
+        {/* panel angosto: primero caben el nombre, el estado y los botones; modelo y rama siguen en el título del nombre */}
+        {session.model && <span className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground @lg:inline" title="Modelo">{session.model}</span>}
+        {usage && (
+          <button
+            className="nodrag hidden shrink-0 items-center gap-1 rounded px-1 py-1 text-xs text-muted-foreground tabular-nums @[14rem]:inline-flex hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            title={`Tokens gastados desde que empezó la sesión (hoy: ${formatTokens(spent(usage.today))}). Clic para ver en qué se fueron`}
+            aria-label={`Tokens de la sesión: ${formatTokens(spent(usage.total))}`}
+            aria-haspopup="dialog"
+            onClick={() => setUsageOpen(true)}
+          >
+            <Gauge className="hidden size-3.5 @sm:block" aria-hidden />
+            {formatTokens(spent(usage.total))}
+          </button>
+        )}
         {session.branch && (
-          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
+          <span className="hidden min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground @xl:inline-flex" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
             <GitBranch className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{session.branch}</span>
           </span>
@@ -184,9 +196,10 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         {status === 'cerrado' && kind === 'terminal' && (
           <IconAction label="Abrir de nuevo" onClick={() => reopen(id, cwd)}><RotateCcw /></IconAction>
         )}
-        <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
+        {status !== 'cerrado' && <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>}
         <IconAction label="Quitar" onClick={() => (session.worktree ? setConfirmRemove(true) : remove())}><X /></IconAction>
       </div>
+      {usageOpen && usage && <UsageDialog name={name} kind={kind} usage={usage} onClose={() => setUsageOpen(false)} />}
       {confirmRemove && (
         <Dialog open onOpenChange={(open) => { if (!open) setConfirmRemove(false); }}>
           <DialogContent className="sm:max-w-md">

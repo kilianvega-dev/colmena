@@ -19,7 +19,9 @@ Con dos o tres sesiones de Claude abiertas en terminales distintas es fácil per
 - **Avisos** cuando una sesión pasa a `esperando`: sonido corto, notificación del navegador, panel resaltado y la cuenta en el título de la pestaña, por ejemplo `(2) Colmena`.
 - **Nada se pierde al recargar**: las terminales viven en el servidor, y al volver a abrir la pestaña ves lo último que mostró cada una.
 - **Reanudar** después de reiniciar: Colmena recuerda tus sesiones y las retoma con `claude --resume`.
+- **Barra lateral por proyecto**: tus carpetas a la izquierda, con sus sesiones debajo y el estado de cada una. Con un clic ves todas las sesiones, las de un proyecto o una sola terminal, y las que no se ven siguen trabajando. Las sesiones aisladas en su rama aparecen bajo su repo, y el botón `+` de cada carpeta abre ahí una sesión nueva.
 - **Memoria compartida**: lo que una sesión de Claude aprende lo saben las demás. Cada sesión tiene las herramientas `recordar` y `buscar`, y al empezar ve las notas de su carpeta y las reglas generales. El botón «Memoria» muestra quién anotó qué y deja borrar notas. Idea tomada de [BrainHUD](https://github.com/LATINALU/BrainHUD) y adaptada a Colmena.
+- **Tokens y contexto**: cada panel de Claude y de Antigravity muestra cuántos tokens lleva. Un clic abre el detalle: cuánto salió de la caché, cuánto ocupa el contexto de inicio, qué herramientas pesan más y el gasto por modelo. Los totales son los que anota cada CLI; el contexto de inicio y el peso por herramienta son aproximados y llevan «aprox.». Todo se lee de los archivos de tu equipo y nada sale de él. Si tienes Antigravity, arriba ves cuánto te queda del cupo semanal; Claude no publica ese dato, así que no se muestra.
 - **Lienzo infinito** (interruptor "Cuadrícula | Lienzo"): acomoda los paneles donde quieras, cámbiales el tamaño desde la esquina y aléjate para verlos todos. Las terminales se usan al 100%; alejado, un clic en un panel lo acerca y te deja escribiendo. Alt+1…9 y el contador "te espera" llevan la vista hasta el panel aunque esté fuera de pantalla.
 
 ![El lienzo con cuatro terminales acomodadas libremente sobre un fondo de panal](docs/lienzo.jpg)
@@ -51,6 +53,16 @@ npx claude-colmena
 
 Abre http://127.0.0.1:4777. Con **Nueva sesión** eliges el agente y una carpeta, ya sea de las recientes o pegando la ruta. El puerto se cambia con la variable `COLMENA_PORT`.
 
+### App de escritorio (Windows)
+
+Colmena también se puede abrir desde el menú Inicio, en su propia ventana y sin navegador. Es lo mismo que `npx claude-colmena`, con los mismos datos y el mismo puerto, así que se usa una o la otra, no las dos a la vez.
+
+Todavía no hay un instalador publicado para descargar: se construye desde el código con `npm install` y `npm run dist:win`, y queda en `release\Colmena Setup <versión>.exe`.
+
+- Al abrir el instalador, Windows muestra «Windows protegió su PC», porque no está firmado con un certificado de pago. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
+- Node tiene que estar instalado y en el PATH también con la app: los hooks y la memoria compartida corren con él. Sin Node, la app abre y las terminales funcionan, pero no hay estado en vivo ni memoria.
+- Al desinstalarla, tus sesiones y notas se quedan en `%APPDATA%\colmena\`.
+
 ## Cómo funciona
 
 ```
@@ -80,6 +92,8 @@ npm install
 npm start       # desde el código, sin npm
 npm run dev     # servidor + Vite en http://localhost:5173
 npm test        # pruebas con Vitest
+npm run desktop   # la app de escritorio, sin instalarla
+npm run dist:win  # construye el instalador en release\
 ```
 
 En `npm run dev`, cada reinicio de `node --watch` corta el servidor sin pasar por el apagado limpio, y las terminales abiertas pueden quedar vivas. Para uso diario usa `npm start`.

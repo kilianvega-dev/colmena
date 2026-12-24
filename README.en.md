@@ -21,7 +21,9 @@ With two or three Claude sessions open in different terminals, it's easy to lose
 - **Alerts** when a session switches to waiting: a short beep, a browser notification, a highlighted panel and the count in the tab title, for example `(2) Colmena`.
 - **Nothing is lost on reload:** terminals live on the server, so reopening the tab shows the latest output of each one.
 - **Resume** after a restart: Colmena remembers your sessions and picks them up again with `claude --resume`.
+- **Project sidebar:** your folders on the left, with their sessions underneath and the status of each one. One click shows every session, a single project or a single terminal, and the ones you can't see keep working. Sessions isolated on their own branch appear under their repo, and each folder's `+` button opens a new session there.
 - **Shared memory:** what one Claude session learns, the others know. Each session gets `recordar` (remember) and `buscar` (search) tools and starts with the notes for its folder plus the general rules. The "Memoria" button shows who wrote what and lets you delete notes. The idea comes from [BrainHUD](https://github.com/LATINALU/BrainHUD), adapted for Colmena.
+- **Tokens and context:** every Claude and Antigravity panel shows how many tokens it has used. Click it for the breakdown: how much came from cache, how much the starting context takes, which tools weigh the most and usage per model. Totals are the ones each CLI records; the starting context and per-tool figures are estimates and say "aprox.". Everything is read from files on your computer and nothing leaves it. With Antigravity installed, the header shows what is left of your weekly quota; Claude doesn't publish that figure, so it isn't shown.
 - **Infinite canvas** ("Cuadrícula | Lienzo" toggle): place panels wherever you want, resize them from the corner and zoom out to see them all. Terminals are used at 100%; when zoomed out, clicking a panel zooms into it and lets you type. Alt+1…9 and the "te espera" counter move the view to a panel even when it's off-screen.
 - **Keyboard shortcuts:** Alt+N for a new session, Alt+1…9 to jump to a panel, Alt+Shift+←/→ to reorder in the grid. Double-click or F2 renames a panel.
 
@@ -54,6 +56,16 @@ npx claude-colmena
 
 Open http://127.0.0.1:4777. With **Nueva sesión** (New session) you pick the agent and a folder, either from your recent ones or by pasting a path. Change the port with the `COLMENA_PORT` variable.
 
+### Desktop app (Windows)
+
+Colmena can also open from the Start menu, in its own window and without a browser. It is the same as `npx claude-colmena`, with the same data and the same port, so use one or the other, not both at once.
+
+There is no published installer to download yet: build it from source with `npm install` and `npm run dist:win`, and you get `release\Colmena Setup <version>.exe`.
+
+- When you open the installer, Windows shows "Windows protected your PC" because it isn't signed with a paid certificate. To continue: **More info**, then **Run anyway**.
+- The app also needs Node installed and on the PATH: the hooks and the shared memory run on it. Without Node the app opens and the terminals work, but there is no live status or memory.
+- Uninstalling it leaves your sessions and notes in `%APPDATA%\colmena\`.
+
 ## How it works
 
 ```
@@ -83,6 +95,8 @@ npm install
 npm start       # from source, without the npm package
 npm run dev     # server + Vite at http://localhost:5173
 npm test        # Vitest tests
+npm run desktop   # the desktop app, without installing it
+npm run dist:win  # builds the installer in release\
 ```
 
 In `npm run dev`, every `node --watch` restart kills the server without the clean shutdown, and open terminals may stay alive. For daily use, run `npm start`.

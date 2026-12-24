@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { request } from 'node:http';
@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import { SessionManager } from '../server/sessions.ts';
 import type { PtyLike, Spawn } from '../server/sessions.ts';
 import { createServer } from '../server/server.ts';
+import { loadState } from '../server/store.ts';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -15,7 +16,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
-async function setup() {
+async function setup(extra: Partial<Parameters<typeof createServer>[0]> = {}) {
   const ptys: (PtyLike & { emitData(d: string): void; write: any })[] = [];
   const spawn: Spawn = () => {
     let data: (d: string) => void = () => {};
@@ -32,7 +33,7 @@ async function setup() {
   };
   const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 'sh' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-srv-'));
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [], ...extra });
   cleanups.push(srv.close);
   return { manager, ptys, tmp, srv };
 }
@@ -59,7 +60,8 @@ async function client(port: number, origin = `http://127.0.0.1:${port}`) {
   });
   cleanups.push(async () => ws.close());
   const waitFor = async (pred: (m: any) => boolean) => {
-    for (let i = 0; i < 100; i++) {
+    // git worktree add puede tardar varios segundos con el equipo cargado
+    for (const end = Date.now() + 10_000; Date.now() < end; ) {
       const m = msgs.find(pred);
       if (m) return m;
       await new Promise((r) => setTimeout(r, 10));
@@ -355,7 +357,7 @@ test('isolate en carpeta sin git o con rama inválida da error', async () => {
   const a = await client(srv.port);
   await a.waitFor((m) => m.type === 'snapshot');
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp, isolate: { branch: 'colmena/x-1' } }));
-  expect((await a.waitFor((m) => m.type === 'error')).message).toBe('Esta carpeta no usa git');
+  expect((await a.waitFor((m) => m.type === 'error')).message).toBe('Esta carpeta no usa git. Desmarca «Aislar en su propia rama» para abrirla así.');
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: gitRepo(), isolate: { branch: '../x' } }));
   await a.waitFor((m) => m.type === 'error' && m.message.startsWith('Nombre de rama no válido'));
 });
@@ -377,6 +379,118 @@ test('remove con deleteWorktree: sucio conserva la carpeta con error, limpio la 
   a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: 'colmena/claude-2' } }));
   const s2 = (await a.waitFor((m) => m.type === 'session' && m.session.branch === 'colmena/claude-2')).session;
   a.ws.send(JSON.stringify({ type: 'remove', id: s2.id, deleteWorktree: true }));
-  await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 3000 });
+  await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 10_000 });
   expect(execFileSync('git', ['branch', '--list', 'colmena/claude-2'], { cwd: repo }).toString()).toContain('colmena/claude-2');
+});
+
+test('el gasto de tokens llega en vivo, a quien se conecta después, y un transcript borrado no tumba nada', async () => {
+  const { manager, srv, tmp } = await setup();
+  const { id } = manager.create('claude', tmp);
+  const file = join(tmp, 't.jsonl');
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 50, output_tokens: 10 };
+  writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'm1', model: 'x', content: [], usage } }) + '\n');
+  const a = await client(srv.port);
+  const h = { 'x-colmena-token': TOKEN, 'x-colmena-session': id };
+  expect(await http(srv.port, 'POST', '/hook', h, JSON.stringify({ session_id: 's', hook_event_name: 'Stop', transcript_path: file }))).toBe(204);
+  const m = await a.waitFor((x) => x.type === 'usage');
+  expect(m.id).toBe(id);
+  expect(m.usage.total).toEqual({ input: 2, cacheWrite: 100, cacheRead: 50, output: 10 });
+  expect((await (await client(srv.port)).waitFor((x) => x.type === 'usage')).usage.total.output).toBe(10);
+  rmSync(file);
+  await (await client(srv.port)).waitFor((x) => x.type === 'snapshot');
+  expect(await http(srv.port, 'POST', '/hook', h, JSON.stringify({ session_id: 's', hook_event_name: 'Stop', transcript_path: file }))).toBe(204);
+});
+
+test('al pasar la medianoche "hoy" vuelve a cero aunque nadie haga nada', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  try {
+    const { manager, srv, tmp } = await setup();
+    const { id } = manager.create('claude', tmp);
+    const file = join(tmp, 't.jsonl');
+    const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 7 };
+    writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'm1', model: 'x', content: [], usage } }) + '\n');
+    const a = await client(srv.port);
+    manager.applyHook(id, 'Stop', 's', file);
+    expect((await a.waitFor((x) => x.type === 'usage')).usage.today.output).toBe(7);
+    vi.setSystemTime(Date.now() + 24 * 3600_000);
+    vi.advanceTimersByTime(60_000);
+    expect((await a.waitFor((x) => x.type === 'usage' && x.usage.today.output === 0)).usage.total.output).toBe(7);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('el cupo de Gemini llega al conectar y no se consulta más de una vez en 5 minutos', async () => {
+  const quota = [{ name: 'Gemini Models', remaining: 0.82, resetsAt: '2026-12-29T02:34:17Z' }];
+  const readQuota = vi.fn(async () => quota);
+  const { manager, srv, tmp } = await setup({ readQuota });
+  const c = await client(srv.port);
+  expect((await c.waitFor((x) => x.type === 'quota')).quota).toEqual(quota);
+  manager.restore([{ id: 'g', kind: 'agy', cwd: tmp }]);
+  for (let i = 0; i < 3; i++) manager.applyHook('g', 'Stop');
+  expect(readQuota).toHaveBeenCalledTimes(1);
+});
+
+test('sin cupo que mostrar no se manda el mensaje', async () => {
+  const { srv } = await setup({ readQuota: async () => [] });
+  const c = await client(srv.port);
+  await c.waitFor((x) => x.type === 'notes');
+  expect(c.msgs.some((x) => x.type === 'quota')).toBe(false);
+});
+
+test('una sesión aislada recuerda la carpeta pedida, también al guardar y restaurar', async () => {
+  const { srv, tmp } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: '' } }));
+  const s = (await a.waitFor((m) => m.type === 'session')).session;
+  expect(s.project).toBe(repo);
+  expect(s.cwd).toBe(s.worktree);
+  const file = join(tmp, 's.json');
+  await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toContain('"project"'), { timeout: 2000 });
+  const m2 = new SessionManager({ spawn: (() => { throw new Error('x'); }) as Spawn, hooksPath: 'h', mcpPath: 'm', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
+  m2.restore((await loadState(file)).sessions);
+  expect(m2.list()[0]).toMatchObject({ project: repo, cwd: s.worktree });
+});
+
+test('si aislar lo decidió Colmena y la carpeta no usa git, se abre sin aislar', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp, isolate: { branch: '', auto: true } }));
+  const s = (await a.waitFor((m) => m.type === 'session' || m.type === 'error')).session;
+  expect(s).toMatchObject({ cwd: tmp });
+  expect(s).not.toHaveProperty('worktree');
+  expect(s).not.toHaveProperty('project');
+});
+
+test('sin aislar no lleva project', async () => {
+  const { srv, tmp } = await setup();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: tmp }));
+  expect((await a.waitFor((m) => m.type === 'session')).session).not.toHaveProperty('project');
+});
+
+// "Abrir de nuevo" crea la terminal en el worktree sin decir de qué repo salió.
+test('abrir de nuevo en el worktree de otra sesión conserva el proyecto y no ensucia las recientes', async () => {
+  const { manager, srv } = await setup();
+  const repo = gitRepo();
+  const a = await client(srv.port);
+  await a.waitFor((m) => m.type === 'snapshot');
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: repo, isolate: { branch: '' } }));
+  const old = (await a.waitFor((m) => m.type === 'session')).session;
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: old.cwd }));
+  const again = (await a.waitFor((m) => m.type === 'session' && m.session.id !== old.id)).session;
+  expect(again.project).toBe(repo);
+  expect((await a.waitFor((m) => m.type === 'snapshot' && m.sessions.length === 2)).recents).toEqual([repo]);
+
+  // una aislada de antes de esta versión no trae project: se lo pregunta a git
+  const prev = manager.create('terminal', old.cwd, { worktree: old.cwd });
+  manager.remove(old.id);
+  manager.remove(again.id);
+  a.ws.send(JSON.stringify({ type: 'create', kind: 'terminal', cwd: old.cwd }));
+  const third = (await a.waitFor((m) => m.type === 'session' && ![old.id, again.id, prev.id].includes(m.session.id))).session;
+  expect(third.project.toLowerCase()).toBe(realpathSync.native(repo).toLowerCase());
 });

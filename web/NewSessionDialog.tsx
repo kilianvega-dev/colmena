@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, GitBranch } from 'lucide-react';
 import type { AgentInfo, ClientMessage, SessionInfo, SessionKind } from '../server/protocol.ts';
 import { AGENT_UI } from './agents-ui.ts';
+import { folderName, isolates } from './projects.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -12,19 +13,17 @@ interface Props {
   send: (m: ClientMessage) => void;
   error: string | null;
   sessionCount: number;
+  initialCwd?: string;
   onClose: () => void;
 }
 
-const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
-
 const field = 'h-9 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring';
 
-export function NewSessionDialog({ recents, agents, sessions, send, error, sessionCount, onClose }: Props) {
+export function NewSessionDialog({ recents, agents, sessions, send, error, sessionCount, initialCwd = '', onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const available = agents.length ? agents.filter((a) => a.available) : [{ kind: 'claude', label: 'Claude Code', available: true, live: true, models: [] } as AgentInfo];
   const [kind, setKind] = useState<SessionKind>(available[0]?.kind ?? 'claude');
-  const [cwd, setCwd] = useState('');
+  const [cwd, setCwd] = useState(initialCwd);
   const [model, setModel] = useState('');
   const [command, setCommand] = useState('');
   const [isolateChoice, setIsolateChoice] = useState<boolean | null>(null); // null = lo decide Colmena
@@ -32,9 +31,8 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
   const initialCount = useRef(sessionCount);
 
   const agent = available.find((a) => a.kind === kind);
-  // Si ya hay otra sesión en esa carpeta, se aísla por defecto para que no se pisen.
-  const busy = cwd.trim() !== '' && sessions.some((s) => s.status !== 'cerrado' && samePath(s.cwd, cwd.trim()));
-  const isolate = isolateChoice ?? busy;
+  const isolate = isolates(kind, isolateChoice, cwd, sessions);
+  const auto = isolate && isolateChoice === null;
   const modelsId = useMemo(() => `modelos-${kind}`, [kind]);
 
   useEffect(() => {
@@ -52,7 +50,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
       cwd: path.trim(),
       ...(model.trim() && !!agent?.models.length && { model: model.trim() }),
       ...(kind === 'custom' && { command: command.trim() }),
-      ...(isolate && { isolate: { branch: branch.trim() } }),
+      ...(isolate && { isolate: { branch: branch.trim(), ...(auto && { auto }) } }),
     });
   };
 
@@ -61,7 +59,12 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
       <DialogContent
         className="sm:max-w-lg"
         // Radix enfoca el primer control (un agente); la ruta es lo que se escribe primero.
-        onOpenAutoFocus={(e) => { e.preventDefault(); input.current?.focus(); }}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          // si llega con una carpeta puesta, que se vea marcada en Recientes
+          (e.currentTarget as HTMLElement).querySelector('li [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+          input.current?.focus();
+        }}
       >
         <form onSubmit={(e) => { e.preventDefault(); submit(cwd); }} className="flex min-w-0 flex-col gap-4">
           <DialogHeader>
@@ -124,8 +127,8 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
                 <GitBranch className="size-4 text-muted-foreground" aria-hidden />
                 Aislar en su propia rama
               </label>
-              {busy && isolateChoice === null && (
-                <p className="text-xs text-muted-foreground">Ya hay otra sesión en esta carpeta: se aísla para que no se pisen.</p>
+              {auto && (
+                <p className="text-xs text-muted-foreground">Ya hay otra sesión en esta carpeta: se aísla para que no se pisen. Si la carpeta no usa git, se abre sin aislar.</p>
               )}
               {isolate && (
                 <input
@@ -146,6 +149,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
                   <li key={r}>
                     <button
                       type="button"
+                      aria-pressed={cwd === r}
                       className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${cwd === r ? 'bg-accent' : ''}`}
                       onClick={() => setCwd(r)}
                     >

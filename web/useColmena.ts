@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentInfo, ClientMessage, Note, ServerMessage, SessionInfo } from '../server/protocol.ts';
+import type { AgentInfo, ClientMessage, Note, Quota, ServerMessage, SessionInfo, SessionUsage } from '../server/protocol.ts';
 
 type Listener = (data: string, replay: boolean) => void;
 const MAX_BUFFER = 1_000_000;
@@ -10,6 +10,8 @@ export function useColmena() {
   const [recents, setRecents] = useState<string[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [usage, setUsage] = useState<Record<string, SessionUsage | null>>({});
+  const [quota, setQuota] = useState<Quota[]>([]);
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -69,6 +71,13 @@ export function useColmena() {
             buffers.current.delete(m.id);
             setSessions((s) => s.filter((x) => x.id !== m.id));
             setOrder((o) => o.filter((x) => x !== m.id));
+            setUsage(({ [m.id]: _, ...rest }) => rest);
+            break;
+          case 'usage':
+            setUsage((u) => ({ ...u, [m.id]: m.usage }));
+            break;
+          case 'quota':
+            setQuota(m.quota);
             break;
           case 'notes':
             setNotes(m.notes);
@@ -108,5 +117,5 @@ export function useColmena() {
 
   const dismissError = useCallback(() => { clearTimeout(errTimer.current); setLastError(null); }, []);
 
-  return { sessions, order, recents, notes, agents, connected, send, reopen, subscribe, lastError, dismissError };
+  return { sessions, order, recents, notes, agents, usage, quota, connected, send, reopen, subscribe, lastError, dismissError };
 }

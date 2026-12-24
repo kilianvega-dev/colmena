@@ -60,6 +60,17 @@ describe('parseHookPayload', () => {
     expect(parseHookPayload({ conversationId: 'hijo', rootConversationId: 'c', hookEventName: 'Stop' }))
       .toEqual({ sessionId: 'c', event: 'SubagentStop' });
   });
+  it('trae la ruta del transcript de Claude y de agy solo si es un .jsonl con ruta absoluta', () => {
+    const abs = join(tmpdir(), 's.jsonl');
+    const claude = (transcript_path: unknown) => parseHookPayload({ session_id: 'a', hook_event_name: 'Stop', transcript_path })?.transcript;
+    expect(claude(abs)).toBe(abs);
+    for (const bad of [5, 's.jsonl', join(tmpdir(), 's.txt'), undefined]) expect(claude(bad)).toBeUndefined();
+    const agy = { conversationId: 'c', hookEventName: 'Stop', transcriptPath: abs };
+    expect(parseHookPayload(agy)?.transcript).toBe(abs);
+    expect(parseHookPayload({ ...agy, rootConversationId: 'c' })?.transcript).toBe(abs);
+    // el de un subagente no es el de la sesión
+    expect(parseHookPayload({ ...agy, rootConversationId: 'raiz' })?.transcript).toBeUndefined();
+  });
   it('lee session_id y hook_event_name', () => {
     expect(parseHookPayload({ session_id: 'a', hook_event_name: 'Stop' })).toEqual({
       sessionId: 'a',

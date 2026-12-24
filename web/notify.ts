@@ -5,8 +5,12 @@ export const waitingCount = (sessions: SessionInfo[]): number =>
 
 export const titleFor = (count: number): string => (count > 0 ? `(${count}) Colmena` : 'Colmena');
 
+declare global {
+  interface Window { colmenaApp?: { show(): void } } // solo en la app de escritorio: desktop/preload.cjs
+}
+
 // Los globals del navegador solo se tocan dentro de la función, para poder importar el archivo en Vitest.
-export function notifyWaiting(s: SessionInfo): void {
+export function notifyWaiting(s: SessionInfo, onOpen: (id: string) => void): void {
   try {
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
@@ -18,7 +22,13 @@ export function notifyWaiting(s: SessionInfo): void {
   } catch { /* sin audio disponible */ }
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     const name = s.name ?? s.cwd.split(/[\\/]/).filter(Boolean).pop() ?? s.cwd;
-    new Notification('Colmena', { body: `${name} está esperando` });
+    const n = new Notification('Colmena', { body: `${name} está esperando` });
+    n.onclick = () => {
+      n.close();
+      window.focus();
+      window.colmenaApp?.show(); // en la app, focus() no restaura una ventana minimizada
+      onOpen(s.id);
+    };
   }
 }
 

@@ -3,10 +3,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { SessionManager } from './sessions.ts';
 import { SESSION_KINDS } from './protocol.ts';
-import type { AgentInfo, ClientMessage, ServerMessage } from './protocol.ts';
+import type { AgentInfo, ClientMessage, Quota, ServerMessage, SessionUsage } from './protocol.ts';
+import { UsageReader } from './usage.ts';
 import { addWorktree, mainRepo, nextBranch, removeWorktree, repoRoot } from './worktree.ts';
 import { parseHookPayload } from './hooks.ts';
 import { isAllowedHost, isAllowedOrigin, sameToken } from './security.ts';
@@ -24,7 +26,12 @@ interface Opts {
   order?: string[];
   memoryDir: string;
   agents: AgentInfo[];
+  readQuota?: () => Promise<Quota[]>;
 }
+
+const USAGE_WAIT = 300; // el hook puede llegar antes de que el agente termine de escribir su transcript
+const USAGE_EVERY = 2000;
+const QUOTA_EVERY = 5 * 60_000;
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -56,7 +63,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
   // Cada uno toma el estado al ejecutarse, así que el último escrito siempre es el más nuevo.
   let saving = Promise.resolve();
   const persist = () => (saving = saving.then(async () => {
-    const sessions = manager.list().map(({ id, kind, cwd, name, layout, model, command, branch, worktree }) => ({ id, kind, cwd, name, layout, model, command, branch, worktree, resumeId: manager.getResumeId(id) }));
+    const sessions = manager.list().map(({ id, kind, cwd, name, layout, model, command, branch, worktree, project }) => ({ id, kind, cwd, name, layout, model, command, branch, worktree, project, resumeId: manager.getResumeId(id), transcripts: manager.getTranscripts(id) }));
     await saveState(stateFile, { sessions, order, recents }).catch((e) => console.error('No se pudo guardar el estado:', e));
   }));
   const schedule = () => {
@@ -78,6 +85,61 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     broadcast({ type: 'removed', id });
     schedule();
   });
+
+  // Tokens: una lectura a la vez por sesión y, como mucho, cada 2 s; lo que llegue en medio se junta en la siguiente.
+  interface UsageJob { reader: UsageReader; busy: boolean; again: boolean; last?: SessionUsage | null }
+  const usageJobs = new Map<string, UsageJob>();
+  const refreshUsage = (id: string) => {
+    const kind = manager.list().find((s) => s.id === id)?.kind;
+    if ((kind !== 'claude' && kind !== 'agy') || !manager.getTranscripts(id).length) return;
+    let job = usageJobs.get(id);
+    if (!job) usageJobs.set(id, (job = { reader: new UsageReader(kind), busy: false, again: false }));
+    if (job.busy) {
+      job.again = true;
+      return;
+    }
+    const mine = job;
+    const alive = () => usageJobs.get(id) === mine; // false si se quitó la sesión o se cerró el servidor
+    mine.busy = true;
+    void (async () => {
+      await sleep(USAGE_WAIT, undefined, { ref: false });
+      if (!alive()) return;
+      mine.again = false;
+      const usage = await mine.reader.read(manager.getTranscripts(id)).catch(() => null);
+      if (!alive()) return;
+      mine.last = usage;
+      broadcast({ type: 'usage', id, usage });
+      await sleep(USAGE_EVERY - USAGE_WAIT, undefined, { ref: false });
+      mine.busy = false;
+      if (mine.again && alive()) refreshUsage(id);
+    })();
+  };
+
+  let quota: Quota[] = [];
+  let quotaAt = -Infinity;
+  const refreshQuota = async () => {
+    if (!opts.readQuota || Date.now() - quotaAt < QUOTA_EVERY) return;
+    quotaAt = Date.now();
+    const next = await opts.readQuota().catch(() => []);
+    if (!next.length) return;
+    quota = next;
+    broadcast({ type: 'quota', quota });
+  };
+
+  manager.on('activity', (id, event) => {
+    refreshUsage(id);
+    if (event === 'Stop' && manager.list().find((s) => s.id === id)?.kind === 'agy') void refreshQuota();
+  });
+  manager.on('removed', (id) => usageJobs.delete(id));
+  // "Hoy" cambia a medianoche aunque nadie escriba. Cada minuto y no un solo temporizador: el equipo puede estar suspendido a esa hora.
+  let day = new Date().toDateString();
+  const newDay = setInterval(() => {
+    const now = new Date().toDateString();
+    if (now === day) return;
+    day = now;
+    for (const s of manager.list()) refreshUsage(s.id);
+  }, 60_000);
+  newDay.unref();
 
   // Un solo escritor: dos sesiones que recuerdan a la vez no se pisan la misma nota.
   let notesQueue: Promise<unknown> = Promise.resolve();
@@ -116,22 +178,25 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
           void (async () => {
             let extra: { branch?: string; worktree?: string } = {};
             let dir = cwd;
-            if (iso) {
-              const repo = await repoRoot(cwd);
-              if (!repo) throw new Error('Esta carpeta no usa git');
+            // "Abrir de nuevo" en un worktree llega solo con su ruta: sigue siendo del repo de donde salió
+            const twin = manager.list().find((s) => s.worktree === cwd);
+            const repo = iso && await repoRoot(cwd);
+            if (iso && !repo && !iso.auto) throw new Error('Esta carpeta no usa git. Desmarca «Aislar en su propia rama» para abrirla así.');
+            const project = twin ? twin.project ?? await mainRepo(cwd).catch(() => undefined) : repo ? cwd : undefined;
+            if (iso && repo) {
               // rama vacía = la siguiente colmena/<agente>-<n> que git no tenga todavía
               const branch = iso.branch?.trim() || await nextBranch(repo, kind);
               dir = await addWorktree(repo, branch);
               extra = { branch, worktree: dir };
             }
             try {
-              manager.create(kind, dir, { layout, model, command, ...extra });
+              manager.create(kind, dir, { layout, model, command, project, ...extra });
             } catch (e) {
               // el worktree recién creado no tiene cambios: se quita para no dejar una carpeta huérfana (la rama queda)
               if (extra.worktree) await dropWorktree(extra.worktree).catch(() => {});
               throw e;
             }
-            recents = addRecent(recents, cwd);
+            recents = addRecent(recents, project ?? cwd);
             broadcast(snapshot());
             schedule();
           })().catch(fail);
@@ -183,6 +248,12 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     send(ws, snapshot());
     for (const s of manager.list()) send(ws, { type: 'replay', id: s.id, data: manager.replay(s.id) });
     void loadNotes(memoryDir).then((notes) => send(ws, { type: 'notes', notes }));
+    if (quota.length) send(ws, { type: 'quota', quota });
+    for (const s of manager.list()) {
+      const last = usageJobs.get(s.id)?.last;
+      if (last !== undefined) send(ws, { type: 'usage', id: s.id, usage: last });
+      refreshUsage(s.id); // las restauradas aún no se han leído, y "hoy" cambia a medianoche
+    }
     ws.on('message', (raw) => {
       let msg: ClientMessage;
       try {
@@ -253,7 +324,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
       const parsed = parseHookPayload(body);
       const colmenaId = String(req.headers['x-colmena-session'] ?? '');
       if (!parsed || !colmenaId) return end(res, 400);
-      end(res, manager.applyHook(colmenaId, parsed.event, parsed.sessionId) ? 204 : 404);
+      end(res, manager.applyHook(colmenaId, parsed.event, parsed.sessionId, parsed.transcript) ? 204 : 404);
     });
   }
 
@@ -310,12 +381,15 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
     server.listen(opts.port, '127.0.0.1', res);
   });
   port = (server.address() as AddressInfo).port;
+  void refreshQuota();
 
   return {
     port,
     async close() {
       if (timer) clearTimeout(timer);
       timer = null;
+      usageJobs.clear();
+      clearInterval(newDay);
       await persist();
       wss.clients.forEach((c) => c.terminate());
       server.closeAllConnections();
