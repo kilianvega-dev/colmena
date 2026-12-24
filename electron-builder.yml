@@ -1,0 +1,25 @@
+appId: dev.kilianvega.colmena
+productName: Colmena
+directories:
+  output: release
+files:
+  - lib
+  - dist
+  - desktop
+  - package.json
+extraMetadata:
+  main: desktop/main.mjs
+# Sin asar: el `node` del equipo corre lib/hook-relay.cjs y lib/memory-mcp.cjs desde fuera, y no puede leer dentro de un .asar.
+asar: false
+# node-pty ya trae su binario N-API para win32-x64.
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: desktop/icon.png
+# No activar deleteAppDataOnUninstall: borraría %APPDATA%\Colmena, donde están las sesiones y las notas.
+nsis:
+  oneClick: true
+  perMachine: false
+publish: null

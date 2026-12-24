@@ -51,6 +51,16 @@ npx claude-colmena
 
 Abre http://127.0.0.1:4777. Con **Nueva sesión** eliges el agente y una carpeta, ya sea de las recientes o pegando la ruta. El puerto se cambia con la variable `COLMENA_PORT`.
 
+### App de escritorio (Windows)
+
+Colmena también se puede abrir desde el menú Inicio, en su propia ventana y sin navegador. Es lo mismo que `npx claude-colmena`, con los mismos datos y el mismo puerto, así que se usa una o la otra, no las dos a la vez.
+
+Todavía no hay un instalador publicado para descargar: se construye desde el código con `npm install` y `npm run dist:win`, y queda en `release\Colmena Setup <versión>.exe`.
+
+- Al abrir el instalador, Windows muestra «Windows protegió su PC», porque no está firmado con un certificado de pago. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
+- Node tiene que estar instalado y en el PATH también con la app: los hooks y la memoria compartida corren con él. Sin Node, la app abre y las terminales funcionan, pero no hay estado en vivo ni memoria.
+- Al desinstalarla, tus sesiones y notas se quedan en `%APPDATA%\colmena\`.
+
 ## Cómo funciona
 
 ```
@@ -80,6 +90,8 @@ npm install
 npm start       # desde el código, sin npm
 npm run dev     # servidor + Vite en http://localhost:5173
 npm test        # pruebas con Vitest
+npm run desktop   # la app de escritorio, sin instalarla
+npm run dist:win  # construye el instalador en release\
 ```
 
 En `npm run dev`, cada reinicio de `node --watch` corta el servidor sin pasar por el apagado limpio, y las terminales abiertas pueden quedar vivas. Para uso diario usa `npm start`.

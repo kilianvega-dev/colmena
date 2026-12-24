@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const run = promisify(execFile);
-const git = async (cwd: string, args: string[]) => (await run('git', args, { cwd })).stdout;
+const git = async (cwd: string, args: string[]) => (await run('git', args, { cwd, windowsHide: true })).stdout;
 
 export async function repoRoot(cwd: string): Promise<string | null> {
   try {
@@ -29,7 +29,7 @@ export async function nextBranch(repo: string, agent: string): Promise<string> {
 export async function assertBranchName(name: string): Promise<void> {
   try {
     if (name.startsWith('-')) throw new Error('empieza con guion');
-    await run('git', ['check-ref-format', '--branch', name]);
+    await run('git', ['check-ref-format', '--branch', name], { windowsHide: true });
   } catch {
     throw new Error(`Nombre de rama no válido: ${name}`);
   }
