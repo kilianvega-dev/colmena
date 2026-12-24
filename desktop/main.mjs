@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { resolveOnPath, start } from '../lib/start.js';
+import electronUpdater from './build/electron-updater.cjs';
 import { allowPermission, fitsScreen, isExternal, isOwn } from './policy.mjs';
+import { updateReady } from './updates.mjs';
 
 // Los mismos datos y el mismo puerto que `npx claude-colmena`; lo propio de Electron va en su carpeta.
 const dataDir = join(process.env.APPDATA ?? homedir(), 'colmena');
@@ -15,6 +17,7 @@ app.setPath('userData', userData);
 app.setAppUserModelId('dev.kilianvega.colmena'); // así las notificaciones dicen Colmena
 Menu.setApplicationMenu(null); // el menú de Electron se queda con Ctrl+R y Ctrl+W, que son de la terminal
 
+const { autoUpdater } = electronUpdater;
 let win;
 
 function savedWindow() {
@@ -26,7 +29,7 @@ function savedWindow() {
   return { width: Math.min(1280, width), height: Math.min(800, height) };
 }
 
-function openWindow(colmena) {
+function openWindow(colmena, update) {
   const { x, y, width, height, maximized } = savedWindow();
   win = new BrowserWindow({
     x, y, width, height,
@@ -78,21 +81,20 @@ function openWindow(colmena) {
 
   let busy = false; // preguntando o cerrando: otro clic en la X no debe saltarse el apagado
   let closed = false;
-  win.on('close', async (e) => {
-    if (closed) return;
-    e.preventDefault();
+  const leave = async (install) => {
     if (busy) return;
     busy = true;
     const n = colmena.live();
     if (n > 0) {
+      const verb = install ? 'actualizas' : 'sales';
       // no la versión Sync: detendría el servidor, que vive en este mismo proceso, mientras preguntas
       const { response } = await dialog.showMessageBox(win, {
         type: 'warning',
         title: 'Colmena',
         message: n === 1
-          ? 'Hay 1 sesión abierta. Si sales, se detiene; podrás reanudarla después.'
-          : `Hay ${n} sesiones abiertas. Si sales, se detienen; podrás reanudarlas después.`,
-        buttons: ['Cancelar', 'Salir'],
+          ? `Hay 1 sesión abierta. Si ${verb}, se detiene; podrás reanudarla después.`
+          : `Hay ${n} sesiones abiertas. Si ${verb}, se detienen; podrás reanudarlas después.`,
+        buttons: ['Cancelar', install ? 'Reiniciar y actualizar' : 'Salir'],
         defaultId: 0,
         cancelId: 0,
         noLink: true,
@@ -105,7 +107,26 @@ function openWindow(colmena) {
     saveWindow();
     await colmena.close().finally(() => {
       closed = true;
-      app.quit();
+      if (!install) return app.quit();
+      // Si el instalador no arranca, vuelve la versión que ya estaba: el servidor de esta ventana ya se detuvo.
+      autoUpdater.once('error', () => { app.relaunch(); app.quit(); });
+      autoUpdater.quitAndInstall(); // sin modo silencioso: muestra el avance y al final abre la app
+    });
+  };
+  win.on('close', (e) => {
+    if (closed) return;
+    e.preventDefault();
+    void leave(false);
+  });
+  ipcMain.handle('update-ready', async () => (await update).version);
+  ipcMain.on('update', async () => {
+    if (existsSync((await update).downloadedFile)) return leave(true);
+    // antes de cerrar nada: sin instalador, la app se cerraría y no volvería
+    await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: 'Colmena',
+      message: 'El instalador descargado ya no está; puede que el antivirus lo haya quitado. Colmena sigue como estaba y lo descarga de nuevo la próxima vez que la abras.',
+      buttons: ['Entendido'],
     });
   });
 
@@ -127,7 +148,7 @@ function openWindow(colmena) {
 
 async function open() {
   try {
-    openWindow(await start({ port, dataDir }));
+    openWindow(await start({ port, dataDir }), updateReady(autoUpdater));
   } catch (e) {
     dialog.showErrorBox('Colmena', e.code === 'EADDRINUSE'
       ? `Colmena ya está abierta en otra ventana o en el navegador, o el puerto ${port} lo usa otro programa. Ciérralo y vuelve a intentarlo.`

@@ -4,3 +4,4 @@ dist/
 .vitest/
 /lib/
 release/
+desktop/build/

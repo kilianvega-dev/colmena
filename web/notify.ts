@@ -6,7 +6,8 @@ export const waitingCount = (sessions: SessionInfo[]): number =>
 export const titleFor = (count: number): string => (count > 0 ? `(${count}) Colmena` : 'Colmena');
 
 declare global {
-  interface Window { colmenaApp?: { show(): void } } // solo en la app de escritorio: desktop/preload.cjs
+  // solo en la app de escritorio: desktop/preload.cjs
+  interface Window { colmenaApp?: { show(): void; updateReady(): Promise<string>; update(): void } }
 }
 
 // Los globals del navegador solo se tocan dentro de la función, para poder importar el archivo en Vitest.

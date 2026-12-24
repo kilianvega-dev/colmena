@@ -57,10 +57,11 @@ Abre http://127.0.0.1:4777. Con **Nueva sesión** eliges el agente y una carpeta
 
 Colmena también se puede abrir desde el menú Inicio, en su propia ventana y sin navegador. Es lo mismo que `npx claude-colmena`, con los mismos datos y el mismo puerto, así que se usa una o la otra, no las dos a la vez.
 
-Todavía no hay un instalador publicado para descargar: se construye desde el código con `npm install` y `npm run dist:win`, y queda en `release\Colmena Setup <versión>.exe`.
+Todavía no hay un instalador publicado para descargar: se construye desde el código con `npm install` y `npm run dist:win`, y queda en `release\Colmena-Setup-<versión>.exe`.
 
 - Al abrir el instalador, Windows muestra «Windows protegió su PC», porque no está firmado con un certificado de pago. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
 - Node tiene que estar instalado y en el PATH también con la app: los hooks y la memoria compartida corren con él. Sin Node, la app abre y las terminales funcionan, pero no hay estado en vivo ni memoria.
+- **Se actualiza sola, cuando tú digas**: al abrir y cada 4 horas busca una versión nueva en las *releases* de este repo y la descarga. Cuando está lista, arriba a la izquierda aparece «Hay una versión nueva» con **Reiniciar y actualizar**. Nunca se reinicia ni se instala por su cuenta, y si tienes sesiones abiertas pregunta antes. Cómo se publica una versión: [`docs/publicar.md`](docs/publicar.md).
 - Al desinstalarla, tus sesiones y notas se quedan en `%APPDATA%\colmena\`.
 
 ## Cómo funciona

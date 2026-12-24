@@ -13,6 +13,7 @@ import { Panel } from './Panel.tsx';
 import { Canvas } from './Canvas.tsx';
 import type { CanvasApi } from './Canvas.tsx';
 import { Sidebar } from './Sidebar.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 import { folderName, groupByProject, validFocus, visibleIds } from './projects.ts';
 import type { Focus } from './projects.ts';
 import { movedVisible, shortcutFor } from './shortcuts.ts';
@@ -202,7 +203,9 @@ export function App() {
           <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
           <path d="M12 8.5 15.25 10.25v3.5L12 15.5 8.75 13.75v-3.5Z" fill="currentColor" />
         </svg>
-        <h1 className="flex-1 text-sm font-semibold tracking-tight"><span className="max-sm:sr-only">Colmena</span></h1>
+        <h1 className="text-sm font-semibold tracking-tight"><span className="max-sm:sr-only">Colmena</span></h1>
+        {/* aquí y no en una franja aparte: una franja encogería las terminales a mitad de trabajo */}
+        <div className="flex flex-1"><UpdateNotice /></div>
         <div role="group" aria-label="Vista" className="flex rounded-md border p-0.5">
           {(['grid', 'canvas'] as const).map((v) => (
             <button
