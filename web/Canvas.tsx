@@ -12,17 +12,19 @@ import type { Node, NodeChangeset, NodeProps, Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type { ClientMessage, Layout, SessionInfo, SessionUsage } from '../server/protocol.ts';
-import { nextFreeSpot } from './canvas-layout.ts';
+import { boundsOf, nextFreeSpot } from './canvas-layout.ts';
 import { Panel } from './Panel.tsx';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-export interface CanvasApi { reveal(id: string): void }
+export interface CanvasApi { reveal(id: string): boolean } // false: el panel todavía no tiene lugar
 
 interface Props {
-  sessions: SessionInfo[];
+  sessions: SessionInfo[]; // solo las que deja ver la barra lateral
   usage: Record<string, SessionUsage | null>;
   ids: string[]; // orden de la cuadrícula: da el número de Alt+1…9
+  taken: Layout[]; // lugares ocupados, también los de las sesiones ocultas
+  frame: string; // qué se está viendo: al cambiar, la vista encuadra esos paneles
   send: (m: ClientMessage) => void;
   reopen: (id: string, cwd: string) => void;
   subscribe: (id: string, cb: (data: string, replay: boolean) => void) => () => void;
@@ -46,8 +48,12 @@ const VIEWPORT_KEY = 'colmena.viewport';
 const MIN_W = 360;
 const MIN_H = 220;
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const focusTerminal = (id: string) =>
-  document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .xterm-helper-textarea`)?.focus();
+// Un panel que estaba oculto por el filtro tarda unos cuadros en montarse.
+const focusTerminal = (id: string, tries = 10) => {
+  const el = document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .xterm-helper-textarea`);
+  if (el) el.focus();
+  else if (tries > 0) requestAnimationFrame(() => focusTerminal(id, tries - 1));
+};
 
 function readViewport(): Viewport | null {
   try {
@@ -110,7 +116,7 @@ function Honeycomb() {
   );
 }
 
-function CanvasInner({ sessions, usage, ids, send, reopen, subscribe, apiRef }: Props) {
+function CanvasInner({ sessions, usage, ids, taken, frame, send, reopen, subscribe, apiRef }: Props) {
   const rf = useReactFlow();
   // Solo cambia al cruzar el umbral del 100%: así no se rehacen los nodos en cada cuadro del zoom.
   const interactive = useViewportStore((s) => Math.abs(s.transform[2] - 1) < 0.05);
@@ -120,9 +126,10 @@ function CanvasInner({ sessions, usage, ids, send, reopen, subscribe, apiRef }: 
 
   const reveal = useCallback((id: string) => {
     const l = sessions.find((s) => s.id === id)?.layout;
-    if (!l) return;
+    if (!l) return false;
     const duration = reduceMotion() ? 0 : 250;
     void rf.setCenter(l.x + l.w / 2, l.y + l.h / 2, { zoom: 1, duration }).then(() => focusTerminal(id));
+    return true;
   }, [rf, sessions]);
 
   const zoomWheel = useCallback((e: React.WheelEvent) => {
@@ -142,7 +149,7 @@ function CanvasInner({ sessions, usage, ids, send, reopen, subscribe, apiRef }: 
 
   // Sesiones sin posición (las que existían antes del lienzo, o nuevas): se ubican en el orden de la cuadrícula.
   useEffect(() => {
-    const placed = sessions.filter((s) => s.layout).map((s) => s.layout!);
+    const placed = [...taken];
     for (const id of ids) {
       const s = sessions.find((x) => x.id === id);
       if (!s || s.layout || placing.current.has(id)) continue;
@@ -151,7 +158,15 @@ function CanvasInner({ sessions, usage, ids, send, reopen, subscribe, apiRef }: 
       placing.current.add(id);
       send({ type: 'layout', id, layout: spot });
     }
-  }, [sessions, ids, send]);
+  }, [sessions, ids, taken, send]);
+
+  // Al filtrar, los paneles pueden estar lejos de donde quedó la vista. Espera a que todos tengan lugar.
+  const framed = useRef('all');
+  useEffect(() => {
+    if (framed.current === frame || sessions.some((s) => !s.layout)) return;
+    framed.current = frame;
+    void rf.fitBounds(boundsOf(sessions.map((s) => s.layout!)), { padding: '6%', duration: reduceMotion() ? 0 : 250 });
+  }, [frame, sessions, rf]);
 
   useEffect(() => {
     setNodes((prev) =>

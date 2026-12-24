@@ -85,3 +85,11 @@ it('transcripts que no sea un arreglo de textos se descarta sin perder la sesió
   await writeFile(f, JSON.stringify({ sessions: [s('a', ['C:\\t.jsonl']), s('b', 'C:\\t.jsonl'), s('c', [5]), s('d', undefined)], order: [], recents: [] }));
   expect((await loadState(f)).sessions).toEqual([s('a', ['C:\\t.jsonl']), s('b', undefined), s('c', undefined), s('d', undefined)]);
 });
+
+test('project: se conserva si es texto; si no, se descarta sin perder la sesión', async () => {
+  const f = await tmp();
+  await saveState(f, { sessions: [], order: [], recents: [] });
+  const ok = { id: 'a', kind: 'claude', cwd: 'C:\\r-colmena\\x', worktree: 'C:\\r-colmena\\x', project: 'C:\\r' };
+  await writeFile(f, JSON.stringify({ sessions: [ok, { id: 'b', kind: 'terminal', cwd: 'C:\\b', project: 7 }], order: [], recents: [] }));
+  expect((await loadState(f)).sessions).toEqual([ok, { id: 'b', kind: 'terminal', cwd: 'C:\\b' }]);
+});

@@ -63,7 +63,7 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
   // Cada uno toma el estado al ejecutarse, así que el último escrito siempre es el más nuevo.
   let saving = Promise.resolve();
   const persist = () => (saving = saving.then(async () => {
-    const sessions = manager.list().map(({ id, kind, cwd, name, layout, model, command, branch, worktree }) => ({ id, kind, cwd, name, layout, model, command, branch, worktree, resumeId: manager.getResumeId(id), transcripts: manager.getTranscripts(id) }));
+    const sessions = manager.list().map(({ id, kind, cwd, name, layout, model, command, branch, worktree, project }) => ({ id, kind, cwd, name, layout, model, command, branch, worktree, project, resumeId: manager.getResumeId(id), transcripts: manager.getTranscripts(id) }));
     await saveState(stateFile, { sessions, order, recents }).catch((e) => console.error('No se pudo guardar el estado:', e));
   }));
   const schedule = () => {
@@ -169,6 +169,9 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
           void (async () => {
             let extra: { branch?: string; worktree?: string } = {};
             let dir = cwd;
+            // "Abrir de nuevo" en un worktree llega solo con su ruta: sigue siendo del repo de donde salió
+            const twin = manager.list().find((s) => s.worktree === cwd);
+            const project = twin ? twin.project ?? await mainRepo(cwd).catch(() => undefined) : iso ? cwd : undefined;
             if (iso) {
               const repo = await repoRoot(cwd);
               if (!repo) throw new Error('Esta carpeta no usa git');
@@ -178,13 +181,13 @@ export async function createServer(opts: Opts): Promise<{ close(): Promise<void>
               extra = { branch, worktree: dir };
             }
             try {
-              manager.create(kind, dir, { layout, model, command, ...extra });
+              manager.create(kind, dir, { layout, model, command, project, ...extra });
             } catch (e) {
               // el worktree recién creado no tiene cambios: se quita para no dejar una carpeta huérfana (la rama queda)
               if (extra.worktree) await dropWorktree(extra.worktree).catch(() => {});
               throw e;
             }
-            recents = addRecent(recents, cwd);
+            recents = addRecent(recents, project ?? cwd);
             broadcast(snapshot());
             schedule();
           })().catch(fail);

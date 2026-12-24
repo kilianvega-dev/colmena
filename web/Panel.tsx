@@ -4,24 +4,13 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Gauge, GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ClientMessage, SessionInfo, SessionUsage } from '../server/protocol.ts';
-import { AGENT_UI, hasLiveStatus } from './agents-ui.ts';
+import { AGENT_UI, DOT, statusLabel } from './agents-ui.ts';
 import { UsageDialog } from './UsageDialog.tsx';
 import { formatTokens, spent } from './usage-format.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-
-// Color del punto de cada estado; "esperando" es el único con fondo miel.
-const DOT: Record<string, string> = {
-  abierta: 'bg-emerald-400',
-  terminado: 'bg-emerald-400',
-  iniciando: 'bg-sky-400',
-  trabajando: 'bg-amber-400 latido',
-  esperando: 'bg-primary-foreground',
-  cerrado: 'bg-stone-500',
-  cerrada: 'bg-stone-500',
-};
 
 function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -94,7 +83,7 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
     const v = value.trim();
     if (v !== name) send({ type: 'rename', id, name: v === folder ? '' : v });
   };
-  const label = hasLiveStatus(kind) ? status : status === 'cerrado' ? 'cerrada' : 'abierta';
+  const label = statusLabel(session);
   const waiting = status === 'esperando';
   const agent = AGENT_UI[kind];
   const [usageOpen, setUsageOpen] = useState(false);

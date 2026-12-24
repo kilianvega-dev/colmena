@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, GitBranch } from 'lucide-react';
 import type { AgentInfo, ClientMessage, SessionInfo, SessionKind } from '../server/protocol.ts';
 import { AGENT_UI } from './agents-ui.ts';
+import { folderName, projectKey } from './projects.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -12,19 +13,17 @@ interface Props {
   send: (m: ClientMessage) => void;
   error: string | null;
   sessionCount: number;
+  initialCwd?: string;
   onClose: () => void;
 }
 
-const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
-
 const field = 'h-9 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring';
 
-export function NewSessionDialog({ recents, agents, sessions, send, error, sessionCount, onClose }: Props) {
+export function NewSessionDialog({ recents, agents, sessions, send, error, sessionCount, initialCwd = '', onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const available = agents.length ? agents.filter((a) => a.available) : [{ kind: 'claude', label: 'Claude Code', available: true, live: true, models: [] } as AgentInfo];
   const [kind, setKind] = useState<SessionKind>(available[0]?.kind ?? 'claude');
-  const [cwd, setCwd] = useState('');
+  const [cwd, setCwd] = useState(initialCwd);
   const [model, setModel] = useState('');
   const [command, setCommand] = useState('');
   const [isolateChoice, setIsolateChoice] = useState<boolean | null>(null); // null = lo decide Colmena
@@ -33,7 +32,7 @@ export function NewSessionDialog({ recents, agents, sessions, send, error, sessi
 
   const agent = available.find((a) => a.kind === kind);
   // Si ya hay otra sesión en esa carpeta, se aísla por defecto para que no se pisen.
-  const busy = cwd.trim() !== '' && sessions.some((s) => s.status !== 'cerrado' && samePath(s.cwd, cwd.trim()));
+  const busy = cwd.trim() !== '' && sessions.some((s) => s.status !== 'cerrado' && projectKey(s.cwd) === projectKey(cwd.trim()));
   const isolate = isolateChoice ?? busy;
   const modelsId = useMemo(() => `modelos-${kind}`, [kind]);
 

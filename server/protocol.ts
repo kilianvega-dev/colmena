@@ -17,7 +17,7 @@ export interface SessionUsage {
   biggest: ToolCost[]; // resultados sueltos, 5 mayores
 }
 export interface Quota { name: string; remaining: number; resetsAt: string } // remaining 0..1
-export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string; }
+export interface SessionInfo { id: string; kind: SessionKind; cwd: string; status: SessionStatus; exitCode: number | null; name?: string; layout?: Layout; model?: string; command?: string; branch?: string; worktree?: string; project?: string; } // project: carpeta de origen, solo si no es cwd (aisladas)
 
 export type ClientMessage =
   | { type: 'create'; kind: SessionKind; cwd: string; layout?: Layout; model?: string; command?: string; isolate?: { branch: string } } // layout: "Abrir de nuevo" hereda el lugar
