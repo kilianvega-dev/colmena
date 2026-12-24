@@ -69,3 +69,11 @@ test('resolveOnPath da la ruta completa o null', () => {
   expect(existsSync(resolveOnPath('node')!)).toBe(true);
   expect(resolveOnPath('colmena-no-existe')).toBeNull();
 });
+
+test.runIf(process.platform === 'win32')('resolveOnPath elige el .cmd de un programa instalado con npm, no su script de sh', () => {
+  const dir = tmp();
+  for (const f of ['colmena-npm', 'colmena-npm.cmd', 'colmena-npm.ps1']) writeFileSync(join(dir, f), '');
+  vi.stubEnv('PATH', `${dir};${process.env.PATH}`);
+  expect(resolveOnPath('colmena-npm')).toBe(join(dir, 'colmena-npm.cmd'));
+  vi.unstubAllEnvs();
+});
