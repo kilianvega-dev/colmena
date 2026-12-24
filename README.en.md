@@ -60,7 +60,7 @@ Open http://127.0.0.1:4777. With **Nueva sesión** (New session) you pick the ag
 
 Colmena can also open from the Start menu, in its own window and without a browser. It is the same as `npx claude-colmena`, with the same data and the same port, so use one or the other, not both at once.
 
-There is no published installer to download yet: build it from source with `npm install` and `npm run dist:win`, and you get `release\Colmena-Setup-<version>.exe`.
+Download `Colmena-Setup-<version>.exe` from the [latest release](https://github.com/kilianvega-dev/colmena/releases/latest) and open it. You can also build it from source with `npm install` and `npm run dist:win`; it ends up in `release\`.
 
 - When you open the installer, Windows shows "Windows protected your PC" because it isn't signed with a paid certificate. To continue: **More info**, then **Run anyway**.
 - The app also needs Node installed and on the PATH: the hooks and the shared memory run on it. Without Node the app opens and the terminals work, but there is no live status or memory.
