@@ -77,3 +77,11 @@ describe('campos multiagente', () => {
     expect((await loadState(f)).sessions).toEqual([old, oc, { id: 'd', kind: 'custom', cwd: 'C:\\d' }]);
   });
 });
+
+it('transcripts que no sea un arreglo de textos se descarta sin perder la sesión', async () => {
+  const f = await tmp();
+  await saveState(f, { sessions: [], order: [], recents: [] });
+  const s = (id: string, transcripts: unknown) => ({ id, kind: 'claude', cwd: 'C:\\a', ...(transcripts !== undefined && { transcripts }) });
+  await writeFile(f, JSON.stringify({ sessions: [s('a', ['C:\\t.jsonl']), s('b', 'C:\\t.jsonl'), s('c', [5]), s('d', undefined)], order: [], recents: [] }));
+  expect((await loadState(f)).sessions).toEqual([s('a', ['C:\\t.jsonl']), s('b', undefined), s('c', undefined), s('d', undefined)]);
+});

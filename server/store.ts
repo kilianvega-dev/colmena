@@ -4,7 +4,7 @@ import { SESSION_KINDS } from './protocol.ts';
 import type { Layout, SessionInfo } from './protocol.ts';
 
 export interface SavedState {
-  sessions: (Omit<SessionInfo, 'status' | 'exitCode'> & { resumeId?: string })[];
+  sessions: (Omit<SessionInfo, 'status' | 'exitCode'> & { resumeId?: string; transcripts?: string[] })[];
   order: string[];
   recents: string[];
 }
@@ -22,10 +22,11 @@ export const isLayout = (l: any): l is Layout =>
   !!l && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number' && Number.isFinite(l[k]));
 
 // Un layout roto se descarta solo a él: la sesión se conserva y vuelve a ubicarse en el lienzo.
-// Lo mismo con model/command/branch/worktree: si no son texto se descarta solo ese campo.
+// Lo mismo con model/command/branch/worktree (si no son texto) y transcripts (si no es una lista de textos).
 const clean = ({ layout, ...s }: SavedState['sessions'][number]) => {
   const out: SavedState['sessions'][number] = isLayout(layout) ? { ...s, layout } : s;
   for (const k of OPTIONAL_TEXT) if (out[k] !== undefined && !isStr(out[k])) delete out[k];
+  if (out.transcripts !== undefined && !(Array.isArray(out.transcripts) && out.transcripts.every(isStr))) delete out.transcripts;
   return out;
 };
 

@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 export const HOOK_EVENTS = [
   'SessionStart',
@@ -45,16 +45,21 @@ export async function writeMcpFile(dataDir: string): Promise<string> {
   return file;
 }
 
-export function parseHookPayload(body: unknown): { sessionId: string; event: string } | null {
+interface HookPayload { sessionId: string; event: string; transcript?: string }
+
+const withTranscript = (p: HookPayload, path: unknown): HookPayload =>
+  typeof path === 'string' && path.endsWith('.jsonl') && isAbsolute(path) ? { ...p, transcript: path } : p;
+
+export function parseHookPayload(body: unknown): HookPayload | null {
   if (typeof body !== 'object' || body === null) return null;
-  const { session_id, hook_event_name } = body as Record<string, unknown>;
+  const { session_id, hook_event_name, transcript_path } = body as Record<string, unknown>;
   if (session_id === undefined) return parseAgyPayload(body as Record<string, unknown>);
   if (typeof session_id !== 'string' || typeof hook_event_name !== 'string') return null;
-  return { sessionId: session_id, event: hook_event_name };
+  return withTranscript({ sessionId: session_id, event: hook_event_name }, transcript_path);
 }
 
 // Antigravity CLI manda otros nombres (camelCase) y no avisa cuando espera un permiso; sí cuando hace una pregunta.
-function parseAgyPayload(b: Record<string, unknown>): { sessionId: string; event: string } | null {
+function parseAgyPayload(b: Record<string, unknown>): HookPayload | null {
   if (typeof b.conversationId !== 'string' || typeof b.hookEventName !== 'string') return null;
   const root = typeof b.rootConversationId === 'string' && b.rootConversationId ? b.rootConversationId : b.conversationId;
   const tool = (b.toolCall as { name?: unknown } | null | undefined)?.name;
@@ -62,5 +67,5 @@ function parseAgyPayload(b: Record<string, unknown>): { sessionId: string; event
   if (event === 'PreToolUse' && tool === 'ask_question') event = 'Notification';
   // que termine un subagente no termina el turno
   if (event === 'Stop' && root !== b.conversationId) event = 'SubagentStop';
-  return { sessionId: root, event };
+  return withTranscript({ sessionId: root, event }, root === b.conversationId ? b.transcriptPath : undefined);
 }

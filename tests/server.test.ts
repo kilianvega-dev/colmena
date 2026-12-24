@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { request } from 'node:http';
@@ -15,7 +15,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
-async function setup() {
+async function setup(extra: Partial<Parameters<typeof createServer>[0]> = {}) {
   const ptys: (PtyLike & { emitData(d: string): void; write: any })[] = [];
   const spawn: Spawn = () => {
     let data: (d: string) => void = () => {};
@@ -32,7 +32,7 @@ async function setup() {
   };
   const manager = new SessionManager({ spawn, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'claude', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 'sh' });
   const tmp = mkdtempSync(join(tmpdir(), 'colmena-srv-'));
-  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [] });
+  const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: null, memoryDir: join(tmp, 'mem'), stateFile: join(tmp, 's.json'), recents: [], agents: [], ...extra });
   cleanups.push(srv.close);
   return { manager, ptys, tmp, srv };
 }
@@ -379,4 +379,40 @@ test('remove con deleteWorktree: sucio conserva la carpeta con error, limpio la 
   a.ws.send(JSON.stringify({ type: 'remove', id: s2.id, deleteWorktree: true }));
   await vi.waitFor(() => expect(existsSync(s2.worktree)).toBe(false), { timeout: 3000 });
   expect(execFileSync('git', ['branch', '--list', 'colmena/claude-2'], { cwd: repo }).toString()).toContain('colmena/claude-2');
+});
+
+test('el gasto de tokens llega en vivo, a quien se conecta después, y un transcript borrado no tumba nada', async () => {
+  const { manager, srv, tmp } = await setup();
+  const { id } = manager.create('claude', tmp);
+  const file = join(tmp, 't.jsonl');
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 50, output_tokens: 10 };
+  writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'm1', model: 'x', content: [], usage } }) + '\n');
+  const a = await client(srv.port);
+  const h = { 'x-colmena-token': TOKEN, 'x-colmena-session': id };
+  expect(await http(srv.port, 'POST', '/hook', h, JSON.stringify({ session_id: 's', hook_event_name: 'Stop', transcript_path: file }))).toBe(204);
+  const m = await a.waitFor((x) => x.type === 'usage');
+  expect(m.id).toBe(id);
+  expect(m.usage.total).toEqual({ input: 2, cacheWrite: 100, cacheRead: 50, output: 10 });
+  expect((await (await client(srv.port)).waitFor((x) => x.type === 'usage')).usage.total.output).toBe(10);
+  rmSync(file);
+  await (await client(srv.port)).waitFor((x) => x.type === 'snapshot');
+  expect(await http(srv.port, 'POST', '/hook', h, JSON.stringify({ session_id: 's', hook_event_name: 'Stop', transcript_path: file }))).toBe(204);
+});
+
+test('el cupo de Gemini llega al conectar y no se consulta más de una vez en 5 minutos', async () => {
+  const quota = [{ name: 'Gemini Models', remaining: 0.82, resetsAt: '2026-12-29T02:34:17Z' }];
+  const readQuota = vi.fn(async () => quota);
+  const { manager, srv, tmp } = await setup({ readQuota });
+  const c = await client(srv.port);
+  expect((await c.waitFor((x) => x.type === 'quota')).quota).toEqual(quota);
+  manager.restore([{ id: 'g', kind: 'agy', cwd: tmp }]);
+  for (let i = 0; i < 3; i++) manager.applyHook('g', 'Stop');
+  expect(readQuota).toHaveBeenCalledTimes(1);
+});
+
+test('sin cupo que mostrar no se manda el mensaje', async () => {
+  const { srv } = await setup({ readQuota: async () => [] });
+  const c = await client(srv.port);
+  await c.waitFor((x) => x.type === 'notes');
+  expect(c.msgs.some((x) => x.type === 'quota')).toBe(false);
 });

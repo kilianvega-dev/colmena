@@ -11,6 +11,7 @@ import { writeAgyDir, writeHooksFile, writeMcpFile } from './hooks.ts';
 import { detectAgents } from './agents.ts';
 import { loadState } from './store.ts';
 import { createServer } from './server.ts';
+import { readQuota } from './quota.ts';
 
 const dataDir = join(process.env.APPDATA ?? homedir(), 'colmena');
 const port = Number(process.env.COLMENA_PORT ?? 4777);
@@ -75,6 +76,7 @@ try {
   order: state.order,
   memoryDir: join(dataDir, 'memoria'),
   agents,
+  readQuota: agyBin ? () => readQuota(agyBin) : undefined,
 });
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;

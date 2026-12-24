@@ -26,6 +26,7 @@ interface Entry {
   pty: PtyLike | null;
   buffer: RingBuffer;
   resumeId?: string; // último session_id que reportó Claude (cambia con /clear)
+  transcripts: string[]; // /clear y reanudar pueden abrir otro: el gasto del panel los suma todos
   size?: { cols: number; rows: number }; // al reanudar, el panel no reenvía su tamaño si no cambió
 }
 
@@ -87,6 +88,7 @@ export class SessionManager extends EventEmitter {
       },
       pty: null,
       buffer: new RingBuffer(200_000),
+      transcripts: [],
     };
     this.launch(entry, false); // si spawn lanza, la sesión no se registra
     this.sessions.set(id, entry);
@@ -117,29 +119,33 @@ export class SessionManager extends EventEmitter {
   }
 
   restore(saved: SavedState['sessions']): void {
-    for (const { resumeId, ...s } of saved) {
+    for (const { resumeId, transcripts, ...s } of saved) {
       const entry: Entry = {
         info: { ...s, status: 'cerrado', exitCode: null },
         pty: null,
         buffer: new RingBuffer(200_000),
         resumeId,
+        transcripts: transcripts ?? [],
       };
       this.sessions.set(s.id, entry);
       this.emitSession(entry);
     }
   }
 
-  applyHook(colmenaId: string, event: string, claudeSessionId?: string): boolean {
+  applyHook(colmenaId: string, event: string, claudeSessionId?: string, transcript?: string): boolean {
     const entry = this.sessions.get(colmenaId);
     if (!entry) return false;
-    // un resumeId nuevo también emite 'session' para que el servidor lo guarde
+    // un resumeId o un transcript nuevo también emiten 'session' para que el servidor los guarde
     const newResumeId = !!claudeSessionId && claudeSessionId !== entry.resumeId;
     if (claudeSessionId) entry.resumeId = claudeSessionId;
+    const newTranscript = !!transcript && !entry.transcripts.includes(transcript);
+    if (newTranscript) entry.transcripts.push(transcript);
     const next = nextStatus(entry.info.status, event);
-    if (next !== entry.info.status || newResumeId) {
+    if (next !== entry.info.status || newResumeId || newTranscript) {
       entry.info.status = next;
       this.emitSession(entry);
     }
+    this.emit('activity', colmenaId, event);
     return true;
   }
 
@@ -197,6 +203,10 @@ export class SessionManager extends EventEmitter {
 
   getResumeId(id: string): string | undefined {
     return this.sessions.get(id)?.resumeId;
+  }
+
+  getTranscripts(id: string): string[] {
+    return [...(this.sessions.get(id)?.transcripts ?? [])];
   }
 
   // En ConPTY kill() mata el árbol de forma asíncrona: espera los onExit (máx. 5 s).
