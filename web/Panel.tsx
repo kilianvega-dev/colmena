@@ -53,6 +53,8 @@ export function Panel({ session, usage, position, onMove, send, reopen, subscrib
       fontSize: 13,
       fontFamily: '"Cascadia Mono", Consolas, monospace',
       theme: { background: '#100e0d', foreground: '#e7e5e4', cursor: '#f5a524', cursorAccent: '#100e0d', selectionBackground: '#44403c' },
+      // El de xterm abre primero una ventana vacía, y la app de escritorio la bloquea. Se confirma porque el texto puede esconder otra dirección.
+      linkHandler: { activate: (_e, uri) => { if (confirm(`¿Abrir ${uri} en el navegador?`)) window.open(uri, '_blank', 'noopener'); } },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);

@@ -30,6 +30,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "concurrently": "^10.0.7",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "lucide-react": "^1.83.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
@@ -48,6 +50,8 @@
     "build:server": "tsc -p tsconfig.server.json && node -e \"for(const f of ['hook-relay.cjs','memory-mcp.cjs'])require('fs').copyFileSync('server/'+f,'lib/'+f)\"",
     "prepack": "npm run build && npm run build:server",
     "start": "vite build && node server/index.ts",
+    "desktop": "npm run build && npm run build:server && electron desktop/main.mjs",
+    "dist:win": "npm run build && npm run build:server && electron-builder --win",
     "dev": "concurrently -n server,web \"node --env-file=.env.dev --watch server/index.ts\" \"vite\""
   },
   "keywords": [
