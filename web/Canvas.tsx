@@ -11,7 +11,7 @@ import {
 import type { Node, NodeChangeset, NodeProps, Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Maximize, Minus, Plus } from 'lucide-react';
-import type { ClientMessage, Layout, SessionInfo } from '../server/protocol.ts';
+import type { ClientMessage, Layout, SessionInfo, SessionUsage } from '../server/protocol.ts';
 import { nextFreeSpot } from './canvas-layout.ts';
 import { Panel } from './Panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ export interface CanvasApi { reveal(id: string): void }
 
 interface Props {
   sessions: SessionInfo[];
+  usage: Record<string, SessionUsage | null>;
   ids: string[]; // orden de la cuadrícula: da el número de Alt+1…9
   send: (m: ClientMessage) => void;
   reopen: (id: string, cwd: string) => void;
@@ -30,6 +31,7 @@ interface Props {
 
 type PanelData = {
   session: SessionInfo;
+  usage?: SessionUsage | null;
   position: number;
   interactive: boolean;
   send: Props['send'];
@@ -69,6 +71,7 @@ const PanelNode = memo(function PanelNode({ data, id }: NodeProps<Node<PanelData
       <div className="h-full w-full">
         <Panel
           session={data.session}
+          usage={data.usage}
           position={data.position}
           onMove={() => {}}
           send={data.send}
@@ -107,7 +110,7 @@ function Honeycomb() {
   );
 }
 
-function CanvasInner({ sessions, ids, send, reopen, subscribe, apiRef }: Props) {
+function CanvasInner({ sessions, usage, ids, send, reopen, subscribe, apiRef }: Props) {
   const rf = useReactFlow();
   // Solo cambia al cruzar el umbral del 100%: así no se rehacen los nodos en cada cuadro del zoom.
   const interactive = useViewportStore((s) => Math.abs(s.transform[2] - 1) < 0.05);
@@ -165,6 +168,7 @@ function CanvasInner({ sessions, ids, send, reopen, subscribe, apiRef }: Props) 
           dragHandle: '.colmena-drag',
           data: {
             session: s,
+            usage: usage[s.id],
             position: ids.indexOf(s.id) + 1,
             interactive,
             send,
@@ -177,7 +181,7 @@ function CanvasInner({ sessions, ids, send, reopen, subscribe, apiRef }: Props) 
         };
       }),
     );
-  }, [sessions, ids, interactive, send, reopen, subscribe, reveal, zoomWheel, layoutEnd]);
+  }, [sessions, usage, ids, interactive, send, reopen, subscribe, reveal, zoomWheel, layoutEnd]);
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node<PanelData>>) => setNodes((ns) => changes.applyTo(ns)),

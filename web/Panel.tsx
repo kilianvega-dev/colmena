@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
+import { Gauge, GitBranch, Play, RotateCcw, Square, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { ClientMessage, SessionInfo } from '../server/protocol.ts';
+import type { ClientMessage, SessionInfo, SessionUsage } from '../server/protocol.ts';
 import { AGENT_UI, hasLiveStatus } from './agents-ui.ts';
+import { UsageDialog } from './UsageDialog.tsx';
+import { formatTokens, spent } from './usage-format.ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
@@ -36,6 +38,7 @@ function IconAction({ label, onClick, children }: { label: string; onClick: () =
 
 interface Props {
   session: SessionInfo;
+  usage?: SessionUsage | null;
   position: number; // 1-based; Alt+position lo enfoca (hasta 9)
   onMove: (id: string, to: number) => void; // `to` es base 0
   send: (m: ClientMessage) => void;
@@ -50,7 +53,7 @@ interface Props {
 
 const DRAG_TYPE = 'application/x-colmena-panel';
 
-export function Panel({ session, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {
+export function Panel({ session, usage, position, onMove, send, reopen, subscribe, mode = 'grid', interactive = true, onReveal, onZoomWheel }: Props) {
   const canvas = mode === 'canvas';
   const [dropTarget, setDropTarget] = useState(false);
   const { id, kind, cwd, status } = session;
@@ -94,6 +97,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
   const label = hasLiveStatus(kind) ? status : status === 'cerrado' ? 'cerrada' : 'abierta';
   const waiting = status === 'esperando';
   const agent = AGENT_UI[kind];
+  const [usageOpen, setUsageOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Un panel aislado tiene su worktree: antes de quitarlo se pregunta qué hacer con la carpeta.
   const remove = (deleteWorktree?: boolean) => {
@@ -171,6 +175,18 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
           {label}
         </span>
         {session.model && <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Modelo">{session.model}</span>}
+        {usage && (
+          <button
+            className="nodrag inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            title="Tokens gastados. Clic para ver en qué se fueron"
+            aria-label={`Tokens de la sesión: ${formatTokens(spent(usage.total))}`}
+            aria-haspopup="dialog"
+            onClick={() => setUsageOpen(true)}
+          >
+            <Gauge className="size-3.5" aria-hidden />
+            {formatTokens(spent(usage.total))}
+          </button>
+        )}
         {session.branch && (
           <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground" title={`Rama ${session.branch}\n${session.worktree ?? ''}`}>
             <GitBranch className="size-3.5 shrink-0" aria-hidden />
@@ -187,6 +203,7 @@ export function Panel({ session, position, onMove, send, reopen, subscribe, mode
         <IconAction label="Cerrar" onClick={() => send({ type: 'close', id })}><Square /></IconAction>
         <IconAction label="Quitar" onClick={() => (session.worktree ? setConfirmRemove(true) : remove())}><X /></IconAction>
       </div>
+      {usageOpen && usage && <UsageDialog name={name} kind={kind} usage={usage} onClose={() => setUsageOpen(false)} />}
       {confirmRemove && (
         <Dialog open onOpenChange={(open) => { if (!open) setConfirmRemove(false); }}>
           <DialogContent className="sm:max-w-md">

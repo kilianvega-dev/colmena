@@ -23,7 +23,7 @@ function rowsOf<T>(items: T[]): T[][] {
 }
 
 export function App() {
-  const { sessions, order, recents, notes, agents, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
+  const { sessions, order, recents, notes, agents, usage, quota, connected, send, reopen, subscribe, lastError, dismissError } = useColmena();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
@@ -148,6 +148,22 @@ export function App() {
             {waitingN === 1 ? '1 te espera' : `${waitingN} te esperan`}
           </button>
         )}
+        {quota.map((q) => {
+          const name = q.name.replace(/ models$/i, '');
+          const left = `${Math.round(q.remaining * 100)} %`;
+          const resets = new Date(q.resetsAt).toLocaleString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+          return (
+            <Tooltip key={q.name}>
+              <TooltipTrigger
+                aria-label={`Cupo semanal de ${name}: queda ${left}`}
+                className="rounded px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {name} {left}
+              </TooltipTrigger>
+              <TooltipContent>Te queda el {left} del cupo semanal. Se renueva el {resets}.</TooltipContent>
+            </Tooltip>
+          );
+        })}
         <Button
           size="sm"
           variant="ghost"
@@ -190,7 +206,7 @@ export function App() {
           <p className="text-xs text-muted-foreground">o pulsa <Kbd>Alt</Kbd> + <Kbd>N</Kbd></p>
         </div>
       ) : view === 'canvas' ? (
-        <Canvas sessions={sessions} ids={ids} send={send} reopen={reopen} subscribe={subscribe} apiRef={canvasApi} />
+        <Canvas sessions={sessions} usage={usage} ids={ids} send={send} reopen={reopen} subscribe={subscribe} apiRef={canvasApi} />
       ) : (
         // key por forma de la cuadrícula: al cambiar filas/columnas se reinician los tamaños
         <Group key={rows.map((r) => r.length).join('-')} orientation="vertical" className="min-h-0 flex-1 p-1">
@@ -203,7 +219,7 @@ export function App() {
                     <Fragment key={s.id}>
                       {j > 0 && <Separator className={`w-1 ${sep}`} />}
                       <ResizablePanel id={s.id} minSize="10%">
-                        <Panel session={s} position={ids.indexOf(s.id) + 1} onMove={move} send={send} reopen={reopen} subscribe={subscribe} />
+                        <Panel session={s} usage={usage[s.id]} position={ids.indexOf(s.id) + 1} onMove={move} send={send} reopen={reopen} subscribe={subscribe} />
                       </ResizablePanel>
                     </Fragment>
                   ))}
