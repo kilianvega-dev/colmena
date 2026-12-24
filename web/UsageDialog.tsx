@@ -51,7 +51,7 @@ export function UsageDialog({ name, kind, usage, onClose }: { name: string; kind
         <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-2">
           <dl className="divide-y border-y">
             <Fact label="Gastados" value={formatTokens(spent(total))}>
-              {formatTokens(total.input)} de entrada nueva, {formatTokens(total.cacheWrite)} guardados en caché y {formatTokens(total.output)} de respuesta. Hoy: {formatTokens(spent(today))}.
+              {formatTokens(total.input)} de entrada nueva{total.cacheWrite > 0 && `, ${formatTokens(total.cacheWrite)} guardados en caché`} y {formatTokens(total.output)} de respuesta. Hoy: {formatTokens(spent(today))}.
             </Fact>
             <Fact label="Releídos de caché" value={formatTokens(total.cacheRead)}>
               {percent(cacheShare(total))} de lo que entró ya estaba en caché, que cuesta mucho menos.
