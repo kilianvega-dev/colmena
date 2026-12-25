@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import WebSocket from 'ws';
 import { resolveOnPath, start } from '../server/start.ts';
 import type { Colmena } from '../server/start.ts';
@@ -74,6 +74,7 @@ test.runIf(process.platform === 'win32')('resolveOnPath elige el .cmd de un prog
   const dir = tmp();
   for (const f of ['colmena-npm', 'colmena-npm.cmd', 'colmena-npm.ps1']) writeFileSync(join(dir, f), '');
   vi.stubEnv('PATH', `${dir};${process.env.PATH}`);
-  expect(resolveOnPath('colmena-npm')).toBe(join(dir, 'colmena-npm.cmd'));
+  // solo el nombre: where.exe devuelve la ruta larga aunque el PATH traiga la corta (RUNNER~1)
+  expect(basename(resolveOnPath('colmena-npm')!)).toBe('colmena-npm.cmd');
   vi.unstubAllEnvs();
 });
