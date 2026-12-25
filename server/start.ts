@@ -24,7 +24,8 @@ export function resolveOnPath(name: string): string | null {
     // windowsHide: la app de escritorio no tiene consola y cada where.exe abriría una por un instante
     const lines = execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', [name], { encoding: 'utf8', windowsHide: true })
       .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const found = lines.find((l) => l.toLowerCase().endsWith('.exe')) ?? lines[0];
+    // npm deja junto al .cmd un script de sh sin extensión, que where.exe lista primero y Windows no puede ejecutar
+    const found = lines.find((l) => /\.exe$/i.test(l)) ?? lines.find((l) => /\.(cmd|bat)$/i.test(l)) ?? lines[0];
     if (found) return found;
   } catch { /* no está en el PATH */ }
   return null;

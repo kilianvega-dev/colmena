@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import WebSocket from 'ws';
 import { resolveOnPath, start } from '../server/start.ts';
 import type { Colmena } from '../server/start.ts';
@@ -68,4 +68,13 @@ test('close() deja libre el puerto', async () => {
 test('resolveOnPath da la ruta completa o null', () => {
   expect(existsSync(resolveOnPath('node')!)).toBe(true);
   expect(resolveOnPath('colmena-no-existe')).toBeNull();
+});
+
+test.runIf(process.platform === 'win32')('resolveOnPath elige el .cmd de un programa instalado con npm, no su script de sh', () => {
+  const dir = tmp();
+  for (const f of ['colmena-npm', 'colmena-npm.cmd', 'colmena-npm.ps1']) writeFileSync(join(dir, f), '');
+  vi.stubEnv('PATH', `${dir};${process.env.PATH}`);
+  // solo el nombre: where.exe devuelve la ruta larga aunque el PATH traiga la corta (RUNNER~1)
+  expect(basename(resolveOnPath('colmena-npm')!)).toBe('colmena-npm.cmd');
+  vi.unstubAllEnvs();
 });
