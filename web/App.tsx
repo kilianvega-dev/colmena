@@ -14,6 +14,9 @@ import { Canvas } from './Canvas.tsx';
 import type { CanvasApi } from './Canvas.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
+import { Backdrop } from './Backdrop.tsx';
+import { BackgroundMenu } from './BackgroundMenu.tsx';
+import { useBackground } from './background.ts';
 import { folderName, groupByProject, validFocus, visibleIds } from './projects.ts';
 import type { Focus } from './projects.ts';
 import { movedVisible, shortcutFor } from './shortcuts.ts';
@@ -63,6 +66,8 @@ export function App() {
     setView(v);
     try { localStorage.setItem('colmena.vista', v); } catch { /* sin almacenamiento */ }
   };
+  const backdrop = useBackground();
+  const picture = backdrop.background.kind !== 'panal';
   const canvasApi = useRef<CanvasApi | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -180,7 +185,11 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [openDialog, move, revealPanel]);
   const rows = rowsOf(shown, tiny ? 2 : 3);
-  const sep = 'bg-border hover:bg-input';
+  // Con imagen de fondo los paneles se separan para dejarla ver, y los textos sueltos van sobre una placa.
+  const gap = picture
+    ? { pad: 'p-4', row: 'h-4 py-[7px]', col: 'w-4 px-[7px]', line: 'bg-clip-content hover:bg-input' }
+    : { pad: 'p-1', row: 'h-1', col: 'w-1', line: 'bg-border hover:bg-input' };
+  const empty = `flex flex-col items-center gap-4 text-center ${picture ? 'm-auto max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg border bg-card p-8 *:shrink-0' : 'flex-1 justify-center'}`;
   const waitingN = waitingCount(sessions);
   const barOpen = narrow ? sheetOpen : docked;
   const sidebar = <Sidebar projects={projects} focus={focus} usage={usage} onFocus={chooseFocus} onNew={openDialog} />;
@@ -219,6 +228,7 @@ export function App() {
             </button>
           ))}
         </div>
+        <BackgroundMenu {...backdrop} />
         {/* El contador aparece y desaparece; esta región fija es la que anuncian los lectores de pantalla. */}
         <span className="sr-only" aria-live="polite">
           {waitingN === 0 ? '' : waitingN === 1 ? 'Una sesión te espera' : `${waitingN} sesiones te esperan`}
@@ -300,7 +310,8 @@ export function App() {
       </Sheet.Root>
       <div className="flex min-h-0 flex-1">
       {!narrow && docked && projects.length > 0 && <div className="w-[260px] shrink-0 border-r">{sidebar}</div>}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative isolate flex min-w-0 flex-1 flex-col">
+      <Backdrop background={backdrop.background} own={backdrop.own} />
       {/* con la barra a la vista ya se nota qué está elegido; sin ella, faltarían paneles sin explicación */}
       {(narrow || !docked) && visible.length > 0 && visible.length < sessions.length && (
         <div className="flex items-center gap-2 border-b bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -310,14 +321,14 @@ export function App() {
         </div>
       )}
       {project && rows.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
+        <div className={picture ? empty : `${empty} p-4`}>
           <p className="text-lg font-semibold text-balance">Aún no hay sesiones en {project.name}</p>
           <p className="max-w-full font-mono text-xs break-all text-muted-foreground">{project.path}</p>
           <Button onClick={() => openDialog(project.path)}><Plus /> Nueva sesión</Button>
           {sessions.length > 0 && <Button variant="ghost" size="sm" onClick={() => chooseFocus({ type: 'all' })}>Ver todas las sesiones</Button>}
         </div>
       ) : rows.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <div className={empty}>
           <FluidOrb size={180} color="#F5A524" className="mb-2" aria-hidden />
           <p className="text-lg font-semibold">Abre tu primera sesión</p>
           <p className="max-w-sm text-sm text-muted-foreground">Claude Code, Antigravity, OpenCode o una terminal, cada una en su panel y, si quieres, en su propia rama. Colmena te avisa cuando alguna te espera.</p>
@@ -328,15 +339,15 @@ export function App() {
         <Canvas sessions={shown} usage={usage} ids={visible} taken={sessions.flatMap((s) => (s.layout ? [s.layout] : []))} frame={frame} send={send} reopen={openAgain} subscribe={subscribe} apiRef={canvasApi} />
       ) : (
         // key por lo que se ve y la forma de la cuadrícula: al cambiar filas/columnas se reinician los tamaños
-        <Group key={`${frame}:${rows.map((r) => r.length).join('-')}`} orientation="vertical" className="min-h-0 flex-1 p-1">
+        <Group key={`${frame}:${rows.map((r) => r.length).join('-')}`} orientation="vertical" className={`min-h-0 flex-1 ${gap.pad}`}>
           {rows.map((row, i) => (
             <Fragment key={`row-${i}`}>
-              {i > 0 && <Separator className={`h-1 ${sep}`} />}
+              {i > 0 && <Separator className={`${gap.row} ${gap.line}`} />}
               <ResizablePanel id={`row-${i}`} minSize="10%">
                 <Group orientation="horizontal">
                   {row.map((s, j) => (
                     <Fragment key={s.id}>
-                      {j > 0 && <Separator className={`w-1 ${sep}`} />}
+                      {j > 0 && <Separator className={`${gap.col} ${gap.line}`} />}
                       <ResizablePanel id={s.id} minSize={150}>
                         <Panel session={s} usage={usage[s.id]} position={visible.indexOf(s.id) + 1} onMove={move} send={send} reopen={openAgain} subscribe={subscribe} />
                       </ResizablePanel>

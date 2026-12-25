@@ -201,11 +201,11 @@ test('reorder con ids que no son lista se rechaza', async () => {
 });
 
 function get(port: number, path: string) {
-  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+  return new Promise<{ status: number; type?: string; body: string }>((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
       let body = '';
       res.on('data', (d) => (body += d));
-      res.on('end', () => resolve({ status: res.statusCode!, body }));
+      res.on('end', () => resolve({ status: res.statusCode!, type: res.headers['content-type'], body }));
     });
     req.on('error', reject);
     req.end();
@@ -217,11 +217,13 @@ test('los estáticos no dejan salir de su carpeta (path traversal)', async () =>
   const site = join(root, 'dist');
   mkdirSync(site);
   writeFileSync(join(site, 'index.html'), '<p>colmena</p>');
+  writeFileSync(join(site, 'abeja.webp'), 'RIFF');
   writeFileSync(join(root, 'secreto.txt'), 'NO-DEBE-SALIR');
   const manager = new SessionManager({ spawn: (() => { throw new Error('sin spawn'); }) as any, hooksPath: 'h.json', mcpPath: 'm.json', port: 0, token: TOKEN, claudeBin: 'c', opencodeBin: null, agyBin: null, agyDir: 'agy', shell: 's' });
   const srv = await createServer({ manager, port: 0, token: TOKEN, staticDir: site, memoryDir: join(root, 'mem'), stateFile: join(root, 's.json'), recents: [], agents: [] });
   cleanups.push(srv.close);
   expect((await get(srv.port, '/')).body).toContain('colmena');
+  expect((await get(srv.port, '/abeja.webp')).type).toBe('image/webp');
   for (const path of ['/../secreto.txt', '/%2e%2e/secreto.txt', '/..%5csecreto.txt', '/%2e%2e%2fsecreto.txt']) {
     const res = await get(srv.port, path);
     expect(res.body, path).not.toContain('NO-DEBE-SALIR');
